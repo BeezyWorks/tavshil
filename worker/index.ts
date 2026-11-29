@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 
 import { buildOpenApi } from './api/openapi'
 import { mountApi, onError } from './api/router'
+import { appSiteAssociation } from './aasa'
 import { currentUser } from './auth'
 import type { Env } from './env'
 import { handleMcp } from './mcp'
@@ -42,6 +43,11 @@ app.use('*', async (c, next) => {
 app.onError(onError)
 
 app.get('/health', (c) => c.json({ ok: true }))
+
+// iOS universal links: Apple fetches this (no redirect, 200, JSON) when the app is installed.
+app.get('/.well-known/apple-app-site-association', (c) =>
+  c.json(appSiteAssociation, 200, { 'cache-control': 'public, max-age=3600' }),
+)
 
 // The hosted MCP server and the discovery document a chat app reads before signing in.
 app.all('/mcp', (c) => handleMcp(c.req.raw, c.env))
