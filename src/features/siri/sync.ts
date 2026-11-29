@@ -3,6 +3,8 @@
  * what to do to Reminders with its answer. No native modules, no I/O, so it is unit-tested.
  */
 
+import { SIRI } from '@/lib/strings'
+
 export type SiriMode = 'delete' | 'keep'
 
 /** A reminder as read from the device's Reminders list. `id` is local to this device. */
@@ -146,6 +148,65 @@ export function resolveList<T extends { id: string; title: string }>(
   if (!want.listTitle) return undefined
   const same = lists.filter((l) => l.title === want.listTitle)
   return same.length === 1 ? same[0] : undefined
+}
+
+/** Where a sync pass failed, for the status line. */
+export type SiriSyncStep = 'permission' | 'lists' | 'read' | 'send' | 'update'
+
+/** What the last pass of the bridge did (or why it stopped), shown in the Siri card so a quiet failure is visible. */
+export type SiriSyncStatus = { at: number } & (
+  | { kind: 'noPermission' }
+  | { kind: 'noList' }
+  /** Read the list but had nothing to send: `open` open reminders, `usable` of them with a creation date. */
+  | { kind: 'nothing'; list: string; open: number; usable: number }
+  | { kind: 'sent'; list: string; sent: number; imported: number; pending: number; removed: number }
+  | { kind: 'error'; step: SiriSyncStep; message: string }
+)
+
+const STATUS_KINDS = new Set(['noPermission', 'noList', 'nothing', 'sent', 'error'])
+
+/** Reads a saved status defensively; null when there is none or it is not one. */
+export function parseSyncStatus(raw: string | null): SiriSyncStatus | null {
+  try {
+    const p = JSON.parse(raw ?? 'null')
+    return p && typeof p === 'object' && typeof p.at === 'number' && STATUS_KINDS.has(p.kind)
+      ? (p as SiriSyncStatus)
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** A thrown value as one short line. */
+export function errorText(e: unknown): string {
+  const text = e instanceof Error ? e.message : typeof e === 'string' ? e : JSON.stringify(e)
+  return (text || 'Unknown error').slice(0, 200)
+}
+
+function ago(at: number, now: number): string {
+  const min = Math.floor((now - at) / 60_000)
+  if (min < 1) return SIRI.justNow
+  if (min < 60) return SIRI.minutesAgo(min)
+  const h = Math.floor(min / 60)
+  if (h < 24) return SIRI.hoursAgo(h)
+  return SIRI.daysAgo(Math.floor(h / 24))
+}
+
+/** "Last sync 3 min ago: read 2 open reminders in “Shopping”, nothing new to add." */
+export function describeSyncStatus(s: SiriSyncStatus, now: number): string {
+  const when = ago(s.at, now)
+  switch (s.kind) {
+    case 'noPermission':
+      return SIRI.statusNoPermission(when)
+    case 'noList':
+      return SIRI.statusNoList(when)
+    case 'nothing':
+      return SIRI.statusNothing(when, s.list, s.open, s.usable)
+    case 'sent':
+      return SIRI.statusSent(when, s.list, s.sent, s.imported, s.pending, s.removed)
+    case 'error':
+      return SIRI.statusError(when, SIRI.steps[s.step], s.message)
+  }
 }
 
 /** Reads saved settings defensively (anything unexpected falls back to the defaults). */

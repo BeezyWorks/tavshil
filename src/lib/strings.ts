@@ -292,6 +292,39 @@ export const SIRI = {
   afterDelete: 'Delete from Reminders',
   afterKeep: 'Keep in Reminders',
   afterKeepHint: 'Checked off here, marked done there.',
+  syncNow: 'Sync now',
+  noSyncYet: 'Not synced yet on this phone.',
+  justNow: 'just now',
+  minutesAgo: (n: number) => `${n} min ago`,
+  hoursAgo: (n: number) => `${n} h ago`,
+  daysAgo: (n: number) => (n === 1 ? '1 day ago' : `${n} days ago`),
+  steps: {
+    permission: 'checking access to Reminders',
+    lists: 'reading your Reminders lists',
+    read: 'reading the list',
+    send: 'sending to Tavshil',
+    update: 'updating Reminders',
+  },
+  statusNoPermission: (when: string) => `Last sync ${when}: no access to Reminders.`,
+  statusNoList: (when: string) => `Last sync ${when}: the chosen list wasn’t found on this phone.`,
+  statusNothing: (when: string, list: string, open: number, usable: number) =>
+    `Last sync ${when}: ${open === 1 ? '1 open reminder' : `${open} open reminders`} in “${list}”` +
+    (open > usable ? `, ${open - usable} without a creation date (skipped)` : '') +
+    ', nothing to add.',
+  statusSent: (
+    when: string,
+    list: string,
+    sent: number,
+    imported: number,
+    pending: number,
+    removed: number,
+  ) =>
+    `Last sync ${when}: sent ${sent} from “${list}”, ${imported} added` +
+    (pending ? `, ${pending} waiting on another phone` : '') +
+    (removed ? `, ${removed} removed from Reminders` : '') +
+    '.',
+  statusError: (when: string, step: string, message: string) =>
+    `Last sync ${when} failed while ${step}: ${message}`,
   shoppingLink: 'Add items from Siri',
   settingsHint: 'Say it to Siri and it lands on your shopping list.',
 } as const

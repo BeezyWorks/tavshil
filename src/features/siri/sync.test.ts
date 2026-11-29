@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import {
   defaultList,
+  describeSyncStatus,
+  errorText,
   fingerprint,
   parseSettings,
+  parseSyncStatus,
   planActions,
   planSend,
   resolveList,
@@ -128,5 +131,50 @@ describe('lists and settings', () => {
       enabled: false,
       mode: 'delete',
     })
+  })
+})
+
+describe('sync status', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z')
+
+  it('says why nothing was sent, counting reminders with no creation date', () => {
+    const text = describeSyncStatus(
+      { at: now - 3 * 60_000, kind: 'nothing', list: 'Shopping', open: 2, usable: 0 },
+      now,
+    )
+    expect(text).toBe(
+      'Last sync 3 min ago: 2 open reminders in “Shopping”, 2 without a creation date (skipped), nothing to add.',
+    )
+  })
+
+  it('reports what was added', () => {
+    const text = describeSyncStatus(
+      { at: now, kind: 'sent', list: 'Shopping', sent: 1, imported: 1, pending: 0, removed: 1 },
+      now,
+    )
+    expect(text).toBe(
+      'Last sync just now: sent 1 from “Shopping”, 1 added, 1 removed from Reminders.',
+    )
+  })
+
+  it('names the failing step', () => {
+    const text = describeSyncStatus(
+      { at: now - 2 * 3_600_000, kind: 'error', step: 'send', message: 'HTTP 403' },
+      now,
+    )
+    expect(text).toBe('Last sync 2 h ago failed while sending to Tavshil: HTTP 403')
+  })
+
+  it('reads a saved status defensively', () => {
+    expect(parseSyncStatus(null)).toBeNull()
+    expect(parseSyncStatus('{"kind":"weird","at":1}')).toBeNull()
+    expect(parseSyncStatus('not json')).toBeNull()
+    expect(parseSyncStatus('{"kind":"noList","at":5}')).toEqual({ kind: 'noList', at: 5 })
+  })
+
+  it('turns anything thrown into a line', () => {
+    expect(errorText(new Error('boom'))).toBe('boom')
+    expect(errorText('plain')).toBe('plain')
+    expect(errorText({ code: 1 })).toBe('{"code":1}')
   })
 })

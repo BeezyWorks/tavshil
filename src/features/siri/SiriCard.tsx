@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import React, { useCallback, useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -7,8 +8,9 @@ import { colors, space } from '@/theme/tokens'
 
 import type { ReminderList } from './bridge'
 import { reminders } from './reminders'
-import { setSiriSettings, useSiriSettings } from './settings'
-import { defaultList, resolveList, type SiriMode } from './sync'
+import { runSiriSync } from './run'
+import { setSiriSettings, useSiriSettings, useSiriSyncStatus } from './settings'
+import { defaultList, describeSyncStatus, resolveList, type SiriMode } from './sync'
 
 /** Settings card for the Siri bridge. Renders nothing off iOS. */
 export function SiriCard() {
@@ -16,6 +18,9 @@ export function SiriCard() {
   const [lists, setLists] = useState<ReminderList[] | null>(null)
   const [denied, setDenied] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const status = useSiriSyncStatus()
+  const qc = useQueryClient()
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +70,14 @@ export function SiriCard() {
   }
 
   const turnOff = () => setSiriSettings({ enabled: false })
+  const syncNow = async () => {
+    setSyncing(true)
+    try {
+      await runSiriSync(qc, { force: true })
+    } finally {
+      setSyncing(false)
+    }
+  }
   const current = lists ? resolveList(lists, settings) : undefined
 
   return (
@@ -106,7 +119,11 @@ export function SiriCard() {
           />
           {settings.mode === 'keep' ? <Text variant="small">{SIRI.afterKeepHint}</Text> : null}
           <Text variant="small">{SIRI.share}</Text>
+          <Text variant="small" color={status?.kind === 'error' ? colors.danger : undefined}>
+            {status ? describeSyncStatus(status, Date.now()) : SIRI.noSyncYet}
+          </Text>
           <View style={styles.row}>
+            <Button label={SIRI.syncNow} loading={syncing} onPress={syncNow} />
             <Button label={SIRI.turnOff} variant="secondary" onPress={turnOff} />
           </View>
         </>
