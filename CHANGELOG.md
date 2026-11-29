@@ -1,3 +1,10 @@
+# [3.5.0](https://github.com/BeezyWorks/tavshil/compare/v3.4.0...v3.5.0) (2026-11-29)
+
+
+### Features
+
+* **shopping:** sections (stores or aisles) with one-trip moves; shopping settings behind a gear ([c4ed071](https://github.com/BeezyWorks/tavshil/commit/c4ed0715c9be8f8dd6895cade80aa6767109d022))
+
 # [3.4.0](https://github.com/BeezyWorks/tavshil/compare/v3.3.1...v3.4.0) (2026-11-29)
 
 
