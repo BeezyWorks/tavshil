@@ -1,3 +1,10 @@
+## [3.8.1](https://github.com/BeezyWorks/tavshil/compare/v3.8.0...v3.8.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **app:** read the Siri Reminders list without asking for calendar access ([cf187a3](https://github.com/BeezyWorks/tavshil/commit/cf187a3eb73c9c508dddcbbfbd57ee29cf0a7d7a))
+
 # [3.8.0](https://github.com/BeezyWorks/tavshil/compare/v3.7.3...v3.8.0) (2026-11-29)
 
 
