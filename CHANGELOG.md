@@ -1,3 +1,10 @@
+## [3.7.2](https://github.com/BeezyWorks/tavshil/compare/v3.7.1...v3.7.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **watch:** drop the time-sensitive entitlement from the Watch app ([6836597](https://github.com/BeezyWorks/tavshil/commit/6836597fa81dbb2a83ccf09e18d1633658d49a58))
+
 ## [3.7.1](https://github.com/BeezyWorks/tavshil/compare/v3.7.0...v3.7.1) (2026-11-29)
 
 
