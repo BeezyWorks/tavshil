@@ -17,6 +17,7 @@ import * as sharing from '../services/sharing'
 import * as reminders from '../services/reminders'
 import * as shopping from '../services/shopping'
 import * as sections from '../services/sections'
+import * as upnext from '../services/upnext'
 import * as S from './schemas'
 
 export interface OpContext {
@@ -749,6 +750,19 @@ export const operations: Operation[] = [
       'The Sunday-to-Saturday week containing a date (default today): each day with its weekday meals, and the runs of Shabbat and Yom Tov that touch it with their meals',
     input: z.object({ date: S.date.optional() }),
     run: (c, i) => hosting.getWeek(c.db, c.actor, i),
+  }),
+  op({
+    id: 'getUpNext',
+    method: 'get',
+    path: '/up-next',
+    tag: 'Planning',
+    scope: 'read',
+    summary:
+      'The next meal the household cooks (not one where you are guests, with at least one dish, not over yet), or null',
+    description:
+      'Looks two weeks ahead in the household’s own time zone. `meal` has its id, date, time (minutes past midnight or null), timeText, label, title (the main dish, else the meal’s name), mainDish, startAt (when prep starts that day) and people (headcount).',
+    input: none,
+    run: (c) => upnext.getUpNext(c.db, c.actor),
   }),
   op({
     id: 'getPlan',
@@ -1503,7 +1517,7 @@ export const operations: Operation[] = [
     tag: 'Account',
     scope: 'read',
     webOnly: true,
-    summary: 'Your API keys (prefix, scope, last used)',
+    summary: 'Your API keys (name, prefix, scope, last used)',
     input: none,
     run: (c) => sharing.listApiKeys(c.db, c.user.id),
   }),
@@ -1516,8 +1530,8 @@ export const operations: Operation[] = [
     webOnly: true,
     status: 201,
     summary: 'Create an API key. The key is shown once.',
-    input: z.object({ scope: z.enum(['read', 'write']) }),
-    run: (c, i) => sharing.createApiKey(c.db, c.user.id, i.scope),
+    input: z.object({ scope: z.enum(['read', 'write']), name: z.string().max(60).optional() }),
+    run: (c, i) => sharing.createApiKey(c.db, c.user.id, i.scope, i.name),
   }),
   op({
     id: 'revokeApiKey',

@@ -213,6 +213,7 @@ export const realApi: TavshilApi = {
       {
         id: string
         prefix: string
+        name?: string | null
         scope: 'read' | 'write'
         createdAt: number
         lastUsedAt: number | null
@@ -224,6 +225,7 @@ export const realApi: TavshilApi = {
       .map((k) => ({
         id: k.id,
         prefix: k.prefix,
+        name: k.name,
         scope: k.scope,
         createdAt: k.createdAt,
         lastUsedAt: k.lastUsedAt,

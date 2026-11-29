@@ -844,6 +844,8 @@ export const apiKeys = sqliteTable(
     /** SHA-256 of the key; the plain key is shown once. */
     hashedKey: text('hashed_key').notNull(),
     prefix: text('prefix').notNull(),
+    /** What the key is for ("Siri shortcut"), set by the person; optional. */
+    name: text('name'),
     scope: text('scope', { enum: ['read', 'write'] }).notNull(),
     lastUsedAt: integer('last_used_at'),
     revokedAt: integer('revoked_at'),

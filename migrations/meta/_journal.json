@@ -148,6 +148,13 @@
       "when": 1795957095242,
       "tag": "0020_public_scorpion",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795958235282,
+      "tag": "0021_outgoing_justice",
+      "breakpoints": true
     }
   ]
 }

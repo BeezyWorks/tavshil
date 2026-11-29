@@ -442,18 +442,31 @@ export async function importSnapshots(
 const KEY_RE = /^tsk_[0-9a-f]{40}$/
 const LAST_USED_EVERY_MS = 5 * 60_000
 
-export async function createApiKey(db: Db, userId: string, scope: 'read' | 'write') {
+export async function createApiKey(
+  db: Db,
+  userId: string,
+  scope: 'read' | 'write',
+  name?: string | null,
+) {
+  const label = name?.trim() || null
   const raw = new Uint8Array(20)
   crypto.getRandomValues(raw)
   const key = `tsk_${[...raw].map((b) => b.toString(16).padStart(2, '0')).join('')}`
   const [row] = await db
     .insert(s.apiKeys)
-    .values({ userId, hashedKey: await sha256Hex(key), prefix: key.slice(0, 12), scope })
+    .values({
+      userId,
+      hashedKey: await sha256Hex(key),
+      prefix: key.slice(0, 12),
+      name: label,
+      scope,
+    })
     .returning()
   return {
     id: row.id,
     key,
     prefix: row.prefix,
+    name: row.name,
     scope,
     createdAt: row.createdAt,
     note: 'Copy this key now: it is shown only once.',
@@ -469,6 +482,7 @@ export async function listApiKeys(db: Db, userId: string) {
   return rows.map((r) => ({
     id: r.id,
     prefix: r.prefix,
+    name: r.name,
     scope: r.scope,
     createdAt: r.createdAt,
     lastUsedAt: r.lastUsedAt,

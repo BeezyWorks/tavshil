@@ -700,6 +700,8 @@ export interface DisplayPrefs {
 export interface ApiKey {
   id: Id
   prefix: string
+  /** What the key is for, when the person named it. */
+  name?: string | null
   scope: 'read' | 'write'
   createdAt: number
   lastUsedAt?: number | null

@@ -458,7 +458,10 @@ function KeysCard() {
       {(keys.data ?? []).map((k) => (
         <View key={k.id} style={styles.keyRow}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="bodyStrong">{k.prefix}…</Text>
+            <Text variant="bodyStrong">
+              {k.name ? `${k.name} · ` : ''}
+              {k.prefix}…
+            </Text>
             <Text variant="small">
               {k.scope === 'write' ? 'Read and write' : 'Read only'} · created{' '}
               {new Date(k.createdAt).toLocaleDateString()}
