@@ -68,7 +68,8 @@ export interface TavshilApi {
   /** Joins the household the invite belongs to (409 when you share your household with others). */
   acceptInvite(token: string): Promise<{ householdId: Id; joined: boolean }>
   listApiKeys(): Promise<ApiKey[]>
-  createApiKey(scope: 'read' | 'write'): Promise<CreatedApiKey>
+  /** `name` says what the key is for (it shows in the key list). */
+  createApiKey(scope: 'read' | 'write', name?: string): Promise<CreatedApiKey>
   revokeApiKey(id: Id): Promise<void>
 
   // Planning

@@ -144,6 +144,10 @@ export function useNow(active: boolean): number {
   return now
 }
 
+/** A timer that is up and whose alarm has not been silenced. */
+export const isRinging = (e: CookTimerEntry, now: number) =>
+  timerStatus(e, now) === 'done' && !silenced.has(e.id)
+
 const ringingEntries = (all: CookTimerEntry[], now: number) =>
   all.filter((e) => timerStatus(e, now) === 'done' && !silenced.has(e.id))
 

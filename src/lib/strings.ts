@@ -295,3 +295,8 @@ export const SIRI = {
   shoppingLink: 'Add items from Siri',
   settingsHint: 'Say it to Siri and it lands on your shopping list.',
 } as const
+
+/** The device key the phone mints for the shopping widget and the Apple Watch (shown in the API keys list). */
+export const DEVICES = {
+  keyName: 'Apple Watch and widgets',
+} as const

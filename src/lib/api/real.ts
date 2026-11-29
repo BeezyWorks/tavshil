@@ -277,14 +277,14 @@ export const realApi: TavshilApi = {
     const r = await http.post<{ recipeId: string }>(`/shared/${encodeURIComponent(token)}/save`)
     return { recipeId: r.recipeId }
   },
-  createApiKey: async (scope) => {
+  createApiKey: async (scope, name) => {
     const k = await http.post<{
       id: string
       key: string
       prefix: string
       scope: 'read' | 'write'
       createdAt: number
-    }>('/keys', { scope })
+    }>('/keys', name ? { scope, name } : { scope })
     return { ...k, revoked: false }
   },
   revokeApiKey: async (id) => {

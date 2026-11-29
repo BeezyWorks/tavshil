@@ -4,7 +4,7 @@ import { Platform } from 'react-native'
 import { useHouseholdInfo, usePrep, useToday, useWeek } from '@/lib/api/hooks'
 import { minutesNowIn } from '@/lib/dates'
 
-import { buildSnapshot } from './model'
+import { buildSnapshot, type WidgetSnapshot } from './model'
 import { pushWidgetSnapshot } from './sync'
 
 /**
@@ -12,7 +12,7 @@ import { pushWidgetSnapshot } from './sync'
  * any of them changes (the app also refetches on return from the background), a fresh snapshot is
  * pushed. Mount once, signed in.
  */
-function useNativeWidgetSync() {
+function useNativeWidgetSync(): WidgetSnapshot | null {
   const today = useToday()
   const timeZone = useHouseholdInfo().data?.location.timeZone
   const view = useWeek().data
@@ -40,7 +40,9 @@ function useNativeWidgetSync() {
     last.current = signature
     pushWidgetSnapshot(snapshot)
   }, [snapshot])
+  return snapshot
 }
 
-export const useWidgetSync: () => void =
-  Platform.OS === 'ios' ? useNativeWidgetSync : () => undefined
+/** Returns the snapshot it pushes (the Apple Watch shows its `next` too), or null off iOS / before the plan loads. */
+export const useWidgetSync: () => WidgetSnapshot | null =
+  Platform.OS === 'ios' ? useNativeWidgetSync : () => null

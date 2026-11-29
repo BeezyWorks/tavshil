@@ -46,6 +46,23 @@ export function useAccount(): State {
 }
 export const getAccount = () => state
 
+/**
+ * Things to do when the session ends: `signOut` runs while the token still works (so a key can be revoked on the
+ * server); `expired` is after the server already said 401. Features register; the store knows none of them.
+ */
+type SessionEndReason = 'signOut' | 'expired'
+const sessionEndHandlers = new Set<(reason: SessionEndReason) => void | Promise<void>>()
+export function onSessionEnd(handler: (reason: SessionEndReason) => void | Promise<void>) {
+  sessionEndHandlers.add(handler)
+  return () => sessionEndHandlers.delete(handler)
+}
+/** Runs the handlers, but never waits on them longer than a few seconds: signing out must not hang. */
+async function sessionEnding(reason: SessionEndReason) {
+  if (sessionEndHandlers.size === 0) return
+  const all = Promise.allSettled([...sessionEndHandlers].map((h) => h(reason)))
+  await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 4000))])
+}
+
 class AuthError extends Error {
   constructor(
     message: string,
@@ -172,6 +189,7 @@ export function signInDev(name: string) {
 
 export async function signOut() {
   if (USE_MOCK) return
+  await sessionEnding('signOut')
   if (!tokenStore.get()?.startsWith('dev-')) await auth('/sign-out', {}).catch(() => {})
   tokenStore.set(null)
   set({ status: 'signedOut', user: null })
@@ -183,6 +201,7 @@ export async function signOut() {
  */
 export async function deleteAccount(password?: string) {
   if (USE_MOCK) return
+  await sessionEnding('signOut')
   if (!tokenStore.get()?.startsWith('dev-')) {
     try {
       await auth('/delete-user', password ? { password } : {})
@@ -199,6 +218,7 @@ export async function deleteAccount(password?: string) {
 /** The API said 401: the token is gone or expired. */
 export function expireSession() {
   if (USE_MOCK) return
+  void sessionEnding('expired')
   tokenStore.set(null)
   set({ status: 'signedOut', user: null })
 }
