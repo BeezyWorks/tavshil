@@ -1,3 +1,21 @@
+# [3.7.0](https://github.com/BeezyWorks/tavshil/compare/v3.6.0...v3.7.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **watch:** denser shopping page ([04a432a](https://github.com/BeezyWorks/tavshil/commit/04a432ab9332f84fcec2ba5273d09773854f34bd))
+
+
+### Features
+
+* **app:** mint a device key and keep the shopping widget and Apple Watch in step ([cbdc824](https://github.com/BeezyWorks/tavshil/commit/cbdc824b1b5af5b90d70ec7f9be4ef5fc0b96a93))
+* **app:** tavshil-devices Expo module for the shared keychain, widget reloads and Watch bridge ([466d479](https://github.com/BeezyWorks/tavshil/commit/466d479f4e2d7ff24c8a2a63886dd7312ed943dd))
+* **devices:** share Watch storage, ticking and theme code in TavshilKit ([93131bb](https://github.com/BeezyWorks/tavshil/commit/93131bbb134d17d44c5f5faed3e5e96873d90c9e))
+* **watch:** Apple Watch app with shopping, up next and timers ([6a4e671](https://github.com/BeezyWorks/tavshil/commit/6a4e671baa031bddc8f328ee07437952f9eadd90))
+* **watch:** complications for next meal and shopping ([5dc36af](https://github.com/BeezyWorks/tavshil/commit/5dc36af34a5e422590ad9ecf625e94ce9323aa44))
+* **worker:** get_up_next MCP tool ([ad39967](https://github.com/BeezyWorks/tavshil/commit/ad39967edb33a979e0e5898945356ff7ae031a8d))
+* **worker:** name API keys and add GET /up-next ([7fac692](https://github.com/BeezyWorks/tavshil/commit/7fac692f65bfaa22e0f7510c43cfe48005c5a698))
+
 # [3.6.0](https://github.com/BeezyWorks/tavshil/compare/v3.5.0...v3.6.0) (2026-11-29)
 
 
