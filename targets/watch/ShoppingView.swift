@@ -3,6 +3,11 @@ import SwiftUI
 struct ShoppingView: View {
   @EnvironmentObject var store: WatchStore
 
+  private var title: String {
+    guard let list = store.list else { return "Shopping" }
+    return list.left == 0 ? "Shopping" : "Shopping · \(list.left) left"
+  }
+
   var body: some View {
     NavigationStack {
       Group {
@@ -21,7 +26,7 @@ struct ShoppingView: View {
           }
         }
       }
-      .navigationTitle("Shopping")
+      .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
     }
     .task { await store.refresh() }
@@ -36,11 +41,6 @@ struct ShoppingView: View {
           Text("Nothing left to buy").font(WatchTheme.display(.footnote))
         }
         .listRowBackground(Color.clear)
-      } else {
-        Text(list.left == 1 ? "1 item left" : "\(list.left) items left")
-          .font(WatchTheme.display(.caption2))
-          .foregroundStyle(WatchTheme.muted)
-          .listRowBackground(Color.clear)
       }
       ForEach(list.groups) { group in
         Section {
@@ -48,6 +48,7 @@ struct ShoppingView: View {
         } header: {
           if let t = group.title {
             Text(t).font(WatchTheme.display(.caption2)).foregroundStyle(WatchTheme.accent)
+              .textCase(nil)
           }
         }
       }
@@ -64,6 +65,7 @@ struct ShoppingView: View {
           .listRowBackground(Color.clear)
       }
     }
+    .listSectionSpacing(.compact)
     .refreshable { await store.refresh() }
   }
 }
@@ -80,20 +82,20 @@ struct ShoppingRowView: View {
         Image(systemName: item.checked ? "checkmark.circle.fill" : "circle")
           .font(.title3)
           .foregroundStyle(item.checked ? WatchTheme.accent : WatchTheme.muted)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(item.name)
-            .font(WatchTheme.display(.footnote, weight: .medium))
-            .strikethrough(item.checked)
-            .lineLimit(2)
-          if !item.need.isEmpty {
-            Text(item.need).font(.caption2).foregroundStyle(WatchTheme.muted)
-          }
-        }
+        Text(item.name)
+          .font(WatchTheme.display(.footnote, weight: .medium))
+          .strikethrough(item.checked)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
         Spacer(minLength: 0)
+        if !item.need.isEmpty {
+          Text(item.need).font(.caption2).foregroundStyle(WatchTheme.muted).lineLimit(1)
+        }
       }
-      .frame(minHeight: 44)
+      .frame(minHeight: 40)
       .opacity(item.checked ? 0.5 : 1)
     }
+    .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
     .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(WatchTheme.accentSoft))
     .accessibilityLabel("\(item.name), \(item.checked ? "ticked" : "not ticked")")
   }
