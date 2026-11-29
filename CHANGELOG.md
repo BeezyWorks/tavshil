@@ -1,3 +1,10 @@
+## [3.7.3](https://github.com/BeezyWorks/tavshil/compare/v3.7.2...v3.7.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **devices:** keep the widget and Watch caches in the keychain, not an app group ([1c5e40b](https://github.com/BeezyWorks/tavshil/commit/1c5e40becbb7a0901e06eb377feb3276b405ff7c))
+
 ## [3.7.2](https://github.com/BeezyWorks/tavshil/compare/v3.7.1...v3.7.2) (2026-11-29)
 
 
