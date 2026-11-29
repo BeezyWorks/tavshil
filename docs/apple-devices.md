@@ -77,6 +77,6 @@ native module emits `onWatchCommand` to JS, which calls `timerActions` in `src/f
 answers `{ ok: true }` (or `{ ok: false }` when JS is not listening). If the phone can't be reached, the timer buttons
 are greyed out.
 
-Timer alerts on the Watch: while a timer is running the Watch app schedules a local, time-sensitive notification for
+Timer alerts on the Watch: while a timer is running the Watch app schedules a local notification (asked as time-sensitive; without the entitlement it is an ordinary alert) for
 `endsAt` (identifier = timer id; replaced or cancelled when the timer changes, pauses or is cleared), and buzzes
 (`.notification` haptic) and jumps to the Timers page if the app is open when it rings. The phone keeps its own notification and in-app alarm, unchanged.

@@ -21,6 +21,7 @@ module.exports = (config) => ({
     'com.apple.security.application-groups': ['group.com.beezyworks.tavshil'],
     // The device API key, shared with the complications (the Watch has its own keychain).
     'keychain-access-groups': ['$(AppIdentifierPrefix)com.beezyworks.tavshil.watch.shared'],
-    'com.apple.developer.usernotifications.time-sensitive': true,
+    // No time-sensitive entitlement: Apple's API can't enable it on a bundle id, so EAS can't make the profile with
+    // the App Store Connect key. Timer alerts ask for .timeSensitive anyway and fall back to an ordinary alert.
   },
 })
