@@ -1,3 +1,10 @@
+## [3.7.1](https://github.com/BeezyWorks/tavshil/compare/v3.7.0...v3.7.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **watch:** use the phone's app group on the Watch ([d670405](https://github.com/BeezyWorks/tavshil/commit/d670405451bf980e9c728b72fb403bf0278876ae))
+
 # [3.7.0](https://github.com/BeezyWorks/tavshil/compare/v3.6.0...v3.7.0) (2026-11-29)
 
 
