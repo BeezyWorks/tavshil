@@ -1,3 +1,11 @@
+# [3.4.0](https://github.com/BeezyWorks/tavshil/compare/v3.3.1...v3.4.0) (2026-11-29)
+
+
+### Features
+
+* **app:** stores on the shopping list, Siri via Reminders, household invites ([2afe090](https://github.com/BeezyWorks/tavshil/commit/2afe090756473baf95ad9bec90b3afe61c3e3b2c))
+* **worker:** serve apple-app-site-association for iOS universal links ([677f885](https://github.com/BeezyWorks/tavshil/commit/677f885a38fff0e5ef50aca3338464652311d5c9))
+
 ## [3.3.1](https://github.com/BeezyWorks/tavshil/compare/v3.3.0...v3.3.1) (2026-11-26)
 
 
