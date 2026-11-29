@@ -18,7 +18,8 @@ final class WatchStore: ObservableObject {
   @Published private(set) var reachable = false
   @Published private(set) var refreshing = false
   @Published private(set) var offline = false
-  @Published var page: Page = .shopping
+  /// The screens pushed on the home screen's stack; empty is the home screen.
+  @Published var path: [Page] = []
   var isActive = true
 
   private let link = PhoneLink()
@@ -96,7 +97,7 @@ final class WatchStore: ObservableObject {
     timers = new
     TimerAlerts.sync(new)
     scheduleRing()
-    if !hadLive, new.contains(where: \.isLive) { page = .timers }
+    if !hadLive, new.contains(where: \.isLive) { showTimers() }
     // A timer that is up now and has not buzzed yet.
     let ringingNow = new.filter { $0.isRinging(at: Date()) }
     buzzed.formIntersection(Set(ringingNow.map(\.id)))
@@ -124,7 +125,7 @@ final class WatchStore: ObservableObject {
     guard !ringing.isEmpty else { return }
     objectWillChange.send()
     if isActive {
-      page = .timers
+      showTimers()
       let fresh = ringing.filter { !buzzed.contains($0.id) }
       if !fresh.isEmpty {
         buzzed.formUnion(fresh.map(\.id))
@@ -132,6 +133,11 @@ final class WatchStore: ObservableObject {
       }
     }
     scheduleRing()
+  }
+
+  /// Bring up the Timers screen unless it is already on top.
+  private func showTimers() {
+    if path.last != .timers { path = [.timers] }
   }
 
   /// `pause` | `resume` | `addMinute` | `silence` | `clear`
@@ -242,15 +248,15 @@ final class WatchStore: ObservableObject {
 
   func open(_ url: URL) {
     switch url.host ?? url.path.replacingOccurrences(of: "/", with: "") {
-    case "shopping": page = .shopping
-    case "up-next", "upnext": page = .upNext
-    case "timers": page = .timers
+    case "shopping": path = [.shopping]
+    case "up-next", "upnext": path = [.upNext]
+    case "timers": path = [.timers]
     default: break
     }
   }
 
   #if DEBUG
-    /// `-fixtures` launch argument: sample data, no keychain, no network, no phone. `-page shopping|upnext|timers`,
+    /// `-fixtures` launch argument: sample data, no keychain, no network, no phone. `-page home|shopping|upnext|timers`,
     /// `-signedout` for the signed-out state.
     private func loadFixtures() {
       let args = ProcessInfo.processInfo.arguments
@@ -263,9 +269,10 @@ final class WatchStore: ObservableObject {
       timers = Fixtures.timers()
       if let i = args.firstIndex(of: "-page"), i + 1 < args.count {
         switch args[i + 1] {
-        case "upnext": page = .upNext
-        case "timers": page = .timers
-        default: page = .shopping
+        case "upnext": path = [.upNext]
+        case "timers": path = [.timers]
+        case "shopping": path = [.shopping]
+        default: path = []
         }
       }
     }

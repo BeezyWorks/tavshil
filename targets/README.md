@@ -8,7 +8,7 @@ between these targets, the app and the Watch is `docs/apple-devices.md`.
 | --- | --- |
 | `_shared/` | **TavshilKit**: Swift compiled into every target here and into the app target (`Credentials` + keychain store, `TavshilAPI`, models, `ShoppingLayout`, `ShoppingCache`). Pure Foundation/Security, no UIKit, so it builds for watchOS. Files are matched by apple-targets' `_shared` rule; sub-folders are included too. |
 | `shopping-widget/` | WidgetKit kind `TavshilShopping`, interactive on iOS 17 (`ToggleShoppingLine` App Intent). |
-| `watch/` | The Apple Watch app (`type: 'watch'`, watchOS 10+, bundle `.watchkitapp`): `WatchStore` holds the state, `PhoneLink` is WatchConnectivity, `TimerAlerts` the local timer notifications; `ShoppingView`, `UpNextView`, `TimersView` are the vertical pages. Debug builds take `-fixtures` (sample data, no network), `-page shopping|upnext|timers` and `-signedout`. |
+| `watch/` | The Apple Watch app (`type: 'watch'`, watchOS 10+, bundle `.watchkitapp`): `WatchStore` holds the state, `PhoneLink` is WatchConnectivity, `TimerAlerts` the local timer notifications; `ShoppingView`, `UpNextView`, `TimersView` are the screens pushed from a home list (`RootView`). Debug builds take `-fixtures` (sample data, no network), `-page home|shopping|upnext|timers` and `-signedout`. |
 | `watch-widgets/` | Watch complications (`type: 'watch-widget'`, bundle `.watchkitapp.complications`, embedded in the Watch app): kinds `TavshilWatchGlance` and `TavshilWatchShopping`. |
 
 Adding a target: a folder with `expo-target.config.js` (`type: 'watch'` / `'watch-widget'`,

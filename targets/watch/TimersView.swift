@@ -4,31 +4,29 @@ struct TimersView: View {
   @EnvironmentObject var store: WatchStore
 
   var body: some View {
-    NavigationStack {
-      ScrollView {
-        if store.timers.isEmpty {
-          VStack(spacing: 6) {
-            Image(systemName: "timer").font(.title2).foregroundStyle(WatchTheme.accent)
-            Text("No timers").font(WatchTheme.display(.footnote)).foregroundStyle(WatchTheme.muted)
-            Text("Start one while you cook on your iPhone").font(.caption2).foregroundStyle(WatchTheme.muted)
-              .multilineTextAlignment(.center)
-          }
-          .frame(maxWidth: .infinity)
-          .padding(.top, 16)
-        } else {
-          VStack(spacing: 8) {
-            ForEach(store.timers) { TimerCard(timer: $0) }
-            if !store.reachable {
-              Label("iPhone not reachable", systemImage: "iphone.slash")
-                .font(.caption2)
-                .foregroundStyle(WatchTheme.muted)
-            }
+    ScrollView {
+      if store.timers.isEmpty {
+        VStack(spacing: 6) {
+          Image(systemName: "timer").font(.title2).foregroundStyle(WatchTheme.accent)
+          Text("No timers").font(WatchTheme.display(.footnote)).foregroundStyle(WatchTheme.muted)
+          Text("Start one while you cook on your iPhone").font(.caption2).foregroundStyle(WatchTheme.muted)
+            .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 16)
+      } else {
+        VStack(spacing: 8) {
+          ForEach(store.timers) { TimerCard(timer: $0) }
+          if !store.reachable {
+            Label("iPhone not reachable", systemImage: "iphone.slash")
+              .font(.caption2)
+              .foregroundStyle(WatchTheme.muted)
           }
         }
       }
-      .navigationTitle("Timers")
-      .navigationBarTitleDisplayMode(.inline)
     }
+    .navigationTitle("Timers")
+    .navigationBarTitleDisplayMode(.inline)
   }
 }
 

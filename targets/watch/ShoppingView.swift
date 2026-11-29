@@ -9,26 +9,24 @@ struct ShoppingView: View {
   }
 
   var body: some View {
-    NavigationStack {
-      Group {
-        if let list = store.list {
-          content(list)
-        } else if store.refreshing {
-          ProgressView()
-        } else {
-          VStack(spacing: 6) {
-            Image(systemName: store.offline ? "wifi.slash" : "cart")
-              .font(.title2)
-              .foregroundStyle(WatchTheme.accent)
-            Text(store.offline ? "Can’t reach Tavshil" : "No list yet")
-              .font(WatchTheme.display(.footnote))
-              .foregroundStyle(WatchTheme.muted)
-          }
+    Group {
+      if let list = store.list {
+        content(list)
+      } else if store.refreshing {
+        ProgressView()
+      } else {
+        VStack(spacing: 6) {
+          Image(systemName: store.offline ? "wifi.slash" : "cart")
+            .font(.title2)
+            .foregroundStyle(WatchTheme.accent)
+          Text(store.offline ? "Can’t reach Tavshil" : "No list yet")
+            .font(WatchTheme.display(.footnote))
+            .foregroundStyle(WatchTheme.muted)
         }
       }
-      .navigationTitle(title)
-      .navigationBarTitleDisplayMode(.inline)
     }
+    .navigationTitle(title)
+    .navigationBarTitleDisplayMode(.inline)
     .task { await store.refresh() }
   }
 
