@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["TavshilDevicesModule"],
+    "appDelegateSubscribers": ["TavshilDevicesAppDelegate"]
+  }
+}
