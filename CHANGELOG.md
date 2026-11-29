@@ -1,3 +1,10 @@
+# [3.6.0](https://github.com/BeezyWorks/tavshil/compare/v3.5.0...v3.6.0) (2026-11-29)
+
+
+### Features
+
+* **worker:** tell the AI to save household facts in Tavshil, not only in its own memory ([52e642d](https://github.com/BeezyWorks/tavshil/commit/52e642dc01abcedf4f64ff3ae19a1ba81143c5da))
+
 # [3.5.0](https://github.com/BeezyWorks/tavshil/compare/v3.4.0...v3.5.0) (2026-11-29)
 
 
