@@ -36,6 +36,7 @@
         }
       ],
       "expo-secure-store",
+      "@bacons/apple-targets",
       [
         "expo-widgets",
         {
@@ -65,12 +66,17 @@
       "supportsTablet": true,
       "associatedDomains": ["applinks:tavshil.baderech.app"],
       "entitlements": {
-        "com.apple.developer.usernotifications.time-sensitive": true
+        "com.apple.developer.usernotifications.time-sensitive": true,
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)com.beezyworks.tavshil",
+          "$(AppIdentifierPrefix)com.beezyworks.tavshil.shared"
+        ]
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true
-      }
+      },
+      "appleTeamId": "AB366ZP245"
     },
     "extra": {
       "router": {},

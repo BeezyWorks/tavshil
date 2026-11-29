@@ -1,0 +1,134 @@
+import Foundation
+
+// The shopping list as the REST API returns it (`GET /v1/shopping`, and the answer to `PATCH /v1/shopping`), cut down
+// to what native screens draw. `src/lib/api/adapt.ts` `adaptShopping` is the app's version of the same conversion.
+
+/// `{ text: "2 kg" }`
+struct Quantity: Decodable { var text: String }
+
+struct RawShoppingLine: Decodable {
+  var key: String
+  var manual: Bool?
+  var name: String
+  var toBuy: [Quantity]?
+  var covered: Bool?
+  var checked: Bool?
+  var staple: Bool?
+  var sectionId: String?
+}
+
+struct RawShoppingSection: Decodable {
+  var id: String
+  var name: String
+  var isDefault: Bool?
+}
+
+struct RawShoppingResponse: Decodable {
+  var lines: [RawShoppingLine]
+  var sections: [RawShoppingSection]?
+}
+
+/// One line to draw.
+struct ShoppingItem: Codable, Equatable, Identifiable, Sendable {
+  var key: String
+  var name: String
+  /// "2 kg", "as needed", or "" for something typed in by hand.
+  var need: String
+  var checked: Bool
+  /// Typed in by hand (never a pantry staple).
+  var custom: Bool
+  /// Salt, oil, sugar: probably already at home, so folded away until you look.
+  var staple: Bool
+  var sectionId: String?
+
+  var id: String { key }
+}
+
+struct ShoppingSection: Codable, Equatable, Identifiable, Sendable {
+  var id: String
+  var name: String
+  var isDefault: Bool
+}
+
+struct ShoppingList: Codable, Equatable, Sendable {
+  var items: [ShoppingItem]
+  /// In the household's order. Empty: no sections set up.
+  var sections: [ShoppingSection]
+  var fetchedAt: Date
+
+  init(items: [ShoppingItem], sections: [ShoppingSection], fetchedAt: Date = Date()) {
+    self.items = items
+    self.sections = sections
+    self.fetchedAt = fetchedAt
+  }
+
+  /// Same rule as `adaptShopping`: a line the meals no longer need disappears, unless someone typed it.
+  init(_ raw: RawShoppingResponse, fetchedAt: Date = Date()) {
+    items = raw.lines.filter { ($0.manual ?? false) || !($0.covered ?? false) }.map { l in
+      let manual = l.manual ?? false
+      let qty = l.toBuy ?? []
+      return ShoppingItem(
+        key: l.key,
+        name: l.name,
+        need: manual ? "" : (qty.isEmpty ? "as needed" : qty.map(\.text).joined(separator: " + ")),
+        checked: l.checked ?? false,
+        custom: manual,
+        staple: l.staple ?? false,
+        sectionId: l.sectionId
+      )
+    }
+    sections = (raw.sections ?? []).map {
+      ShoppingSection(id: $0.id, name: $0.name, isDefault: $0.isDefault ?? false)
+    }
+    self.fetchedAt = fetchedAt
+  }
+}
+
+// MARK: - Up next (`GET /v1/up-next`)
+
+struct UpNextDish: Decodable, Equatable, Sendable {
+  var title: String
+  var versionId: String?
+}
+
+/// The next meal the household cooks. Every field but the id and title is optional so a server that adds or drops one
+/// does not break the Watch.
+struct UpNextMeal: Decodable, Equatable, Sendable {
+  var id: String
+  var date: String?
+  /// Minutes past midnight.
+  var time: Int?
+  var timeText: String?
+  var label: String?
+  var title: String
+  var mainDish: UpNextDish?
+  /// When to start cooking, as the server words it ("4:30 PM") or an epoch.
+  var startAt: String?
+  var people: Int?
+
+  private enum Keys: String, CodingKey {
+    case id, date, time, timeText, label, title, mainDish, startAt, people
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: Keys.self)
+    id = try c.decode(String.self, forKey: .id)
+    date = try? c.decodeIfPresent(String.self, forKey: .date)
+    time = try? c.decodeIfPresent(Int.self, forKey: .time)
+    timeText = try? c.decodeIfPresent(String.self, forKey: .timeText)
+    label = try? c.decodeIfPresent(String.self, forKey: .label)
+    title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+    mainDish = try? c.decodeIfPresent(UpNextDish.self, forKey: .mainDish)
+    if let s = try? c.decodeIfPresent(String.self, forKey: .startAt) {
+      startAt = s
+    } else if let n = try? c.decodeIfPresent(Double.self, forKey: .startAt) {
+      startAt = String(Int(n))
+    }
+    people = try? c.decodeIfPresent(Int.self, forKey: .people)
+  }
+}
+
+struct UpNext: Decodable, Equatable, Sendable {
+  var meal: UpNextMeal?
+  var today: String?
+}

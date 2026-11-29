@@ -1,0 +1,24 @@
+# Native Apple targets
+
+Built by `@bacons/apple-targets` (plugin in `app.json`): each folder here with an `expo-target.config.js` becomes an Xcode
+target when you run `npx expo prebuild --platform ios --clean`. `/ios` is generated and never committed. The contract
+between these targets, the app and the Watch is `docs/apple-devices.md`.
+
+| Folder | What |
+| --- | --- |
+| `_shared/` | **TavshilKit**: Swift compiled into every target here and into the app target (`Credentials` + keychain store, `TavshilAPI`, models, `ShoppingLayout`, `ShoppingCache`). Pure Foundation/Security, no UIKit, so it builds for watchOS. Files are matched by apple-targets' `_shared` rule; sub-folders are included too. |
+| `shopping-widget/` | WidgetKit kind `TavshilShopping`, interactive on iOS 17 (`ToggleShoppingLine` App Intent). |
+
+Adding a target (the Watch, its complications): a folder with `expo-target.config.js` (`type: 'watch'` / `'watch-widget'`,
+`bundleIdentifier: '.watchkitapp'` etc.). It gets `_shared` for free. Things to know:
+
+- `node_modules/@bacons/apple-targets` is patched (`patches/@bacons__apple-targets.patch`): upstream adopts any existing
+  target of the same type as "the one to update", which breaks next to the `ExpoWidgetsTarget` that `expo-widgets` makes.
+  The patch matches by product name only.
+- The target's `entitlements` are written to `ios/.targets/<name>/` at prebuild. The phone shares the keychain item with
+  the widget through `keychain-access-groups`; the Watch has its own keychain, so no group there (`CredentialStore`
+  skips the access group on watchOS).
+- The keychain item is written from the app by the Expo module `modules/tavshil-devices` (`KeychainWriter.swift`), whose
+  service / account / group must stay in step with `_shared/Credentials.swift`.
+- EAS signs each extension: the plugin adds it to `extra.eas.build.experimental.ios.appExtensions`, and EAS creates the
+  bundle id and provisioning profile on the next build (see `scripts/build-local.sh`, ASC API key).

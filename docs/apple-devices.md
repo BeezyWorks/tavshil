@@ -1,0 +1,64 @@
+# Apple devices: shopping widget and Apple Watch
+
+The contract between the phone app (JS), its native extensions and the Watch app. Code for facts stays where it is:
+the server computes lists and meals, the phone owns cook timers (they are not on the server).
+
+## Pieces
+
+| Piece | Where | Bundle id | Notes |
+| --- | --- | --- | --- |
+| Existing widget + timer Live Activity | `src/features/widget`, `src/features/cook` (expo-widgets) | `com.beezyworks.tavshil.ExpoWidgetsTarget` | Unchanged. The Live Activity already has the `.small` supplemental family, so it shows in the Watch Smart Stack. |
+| Shopping widget | `targets/shopping-widget/` (native SwiftUI, `@bacons/apple-targets`) | `com.beezyworks.tavshil.shopping` | WidgetKit kind `TavshilShopping`. Interactive: ticking a line runs an App Intent that PATCHes the server. |
+| Shared Swift code | `targets/_shared/` (TavshilKit) | — | API client, models, credential store. Compiled into the shopping widget, the Watch app and its complications. |
+| Native bridge module | `modules/tavshil-devices/` (local Expo module) | — | Credentials into the shared keychain, widget reloads, WatchConnectivity both ways. |
+| Watch app | `targets/watch/` | `com.beezyworks.tavshil.watchkitapp` | SwiftUI, watchOS 10+. Shopping, up next, timers. |
+| Watch complications | `targets/watch-widgets/` | `com.beezyworks.tavshil.watchkitapp.complications` | accessoryCircular / Rectangular / Inline / Corner: items left, next meal. |
+
+`/ios` is generated (`expo prebuild`), never committed: every native change goes through config plugins and `targets/`.
+
+## Credentials
+
+- The phone mints a dedicated **write** API key with `POST /api/keys` `{ scope: 'write', name: 'Apple Watch and widgets' }`
+  on sign-in (once per install; it remembers the key id), and revokes it with `DELETE /api/keys/:id` on sign-out.
+- Native code calls the REST API at `${API_URL}/v1/...` with `Authorization: Bearer tsk_…`.
+- Stored in the keychain, access group `$(AppIdentifierPrefix)com.beezyworks.tavshil.shared` (service
+  `tavshil.devices`, account `credentials`), as JSON `{ apiUrl, key, keyId, householdTimeZone }`. App and shopping
+  widget share it. The Watch has its own keychain: the phone sends the same JSON in the WatchConnectivity
+  application context, and the Watch saves it in its own keychain.
+- A 401 from `/v1` means the key was revoked: native code clears its credentials and shows "Open Tavshil on your
+  iPhone to sign in".
+
+## Server endpoints used by native code
+
+- `GET /v1/shopping` and `PATCH /v1/shopping` `{ check: [{ key, checked }] }` (the response is the whole list).
+- `GET /v1/sections` for section names and order (if that op exists; otherwise group by `sectionId` with names from the
+  list response).
+- `GET /v1/up-next`: the next meal the household cooks (not a guest meal, has dishes, not over yet in the household's
+  time zone): `{ meal: { id, date, time, timeText, label, title, mainDish?: { title, versionId? }, startAt?, people? } | null, today }`.
+  Same rule as `nextMeal` in `src/features/widget/model.ts`.
+
+## Phone → Watch (WatchConnectivity)
+
+`updateApplicationContext` (latest state, delivered even when the Watch app is closed):
+
+```json
+{
+  "v": 1,
+  "credentials": { "apiUrl": "...", "key": "tsk_...", "keyId": "...", "householdTimeZone": "America/Chicago" } | null,
+  "upNext": { "kicker": "Tonight’s dinner · 7:00", "title": "...", "sub": "Start at 4:30 · 6 people", "cookUrl": "tavshil://cook/..." } | null,
+  "timers": [{ "id": "...", "label": "...", "recipeTitle": "...", "endsAt": 1764460000000 | null, "leftSec": 300, "totalSec": 600, "status": "running" | "paused" | "done" | "idle", "ringing": false }],
+  "sentAt": 1764460000000
+}
+```
+
+`upNext` is the phone's `WidgetSnapshot.next`. The Watch shows it straight away and refreshes from `/v1/up-next` when
+it can. Timer changes also go out with `sendMessage` when the Watch is reachable, so they show at once.
+
+## Watch → Phone
+
+`sendMessage(["timer": { "action": "pause" | "resume" | "addMinute" | "silence" | "clear", "id": "..." }])`. The
+native module emits `onWatchCommand` to JS, which calls `timerActions` in `src/features/cook/timers.ts`. If the phone
+can't be reached, the timer buttons are greyed out.
+
+Timer alerts on the Watch: while a timer is running the Watch app schedules a local notification for `endsAt` (and
+cancels it when the timer pauses or is cleared). The phone keeps its own notification and in-app alarm, unchanged.
