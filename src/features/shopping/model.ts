@@ -1,4 +1,4 @@
-import type { ISODate, ShoppingLine } from '@/lib/api/types'
+import type { ISODate, ShoppingLine, Store } from '@/lib/api/types'
 import { addDays, dayNum, weekdayEnglish } from '@/lib/dates'
 
 /** A meal with something left to buy, for the filter chips. */
@@ -164,3 +164,35 @@ export function moveBefore(ids: string[], id: string, targetId: string): string[
   out.splice(from < ids.indexOf(targetId) ? to + 1 : to, 0, id)
   return out
 }
+
+// ---- Stores ----
+
+/** Lines still to buy, per store id (by each line's effective store). */
+export function storeCounts(lines: ShoppingLine[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const l of lines)
+    if (!l.checked && l.storeId) out.set(l.storeId, (out.get(l.storeId) ?? 0) + 1)
+  return out
+}
+
+/** Only the lines bought at `storeId`; null (All) keeps everything. Default-store lines include unassigned ones. */
+export const linesForStore = (lines: ShoppingLine[], storeId: string | null): ShoppingLine[] =>
+  storeId ? lines.filter((l) => l.storeId === storeId) : lines
+
+/** A remembered store pick that still exists; otherwise All (null). */
+export const validStore = (picked: string | null, stores: Store[]): string | null =>
+  picked && stores.some((s) => s.id === picked) ? picked : null
+
+/** Swap a store with its neighbour (`dir` -1 up, +1 down); the ids in their new order. */
+export function moveStore(ids: string[], id: string, dir: -1 | 1): string[] {
+  const i = ids.indexOf(id)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= ids.length) return ids
+  const out = [...ids]
+  ;[out[i], out[j]] = [out[j], out[i]]
+  return out
+}
+
+/** The name of the store a line is bought at, for its label; undefined with no stores. */
+export const storeName = (line: ShoppingLine, stores: Store[]): string | undefined =>
+  stores.find((s) => s.id === line.storeId)?.name

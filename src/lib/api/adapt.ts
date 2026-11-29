@@ -994,6 +994,8 @@ interface ServerShoppingLine {
   buyBy?: string | null
   staple?: boolean
   total?: { text: string } | null
+  storeId?: string | null
+  storeAssigned?: boolean
 }
 
 export function adaptShopping(lines: ServerShoppingLine[]): ShoppingLine[] {
@@ -1018,6 +1020,8 @@ export function adaptShopping(lines: ServerShoppingLine[]): ShoppingLine[] {
       buyBy: l.buyBy ?? undefined,
       staple: !!l.staple,
       total: l.total?.text || undefined,
+      storeId: l.storeId ?? undefined,
+      storeAssigned: l.storeAssigned || undefined,
     }))
 }
 

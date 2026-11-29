@@ -512,6 +512,35 @@ export interface ShoppingLine {
   staple: boolean
   /** With a meal filter, when other meals need it too: the amount across every meal, e.g. `2.5 kg`. */
   total?: string
+  /** Where it is bought: its own store, else the default. Absent when the household has no stores. */
+  storeId?: Id
+  /** The store was picked for this item (not just the default). */
+  storeAssigned?: boolean
+}
+
+/** A place the household shops. Optional; with none the shopping list is one list. */
+/** One Apple Reminders item sent to the shopping list (the Siri bridge). */
+export interface ReminderImportItem {
+  fingerprint: string
+  text: string
+  createdAt: string
+  completed: boolean
+}
+
+export interface ReminderImportResult {
+  results: { fingerprint: string; status: 'imported' | 'known' | 'pending' | 'ignored' }[]
+  /** Open reminders whose line is ticked in Tavshil. */
+  checked: string[]
+  importedCount: number
+  /** The shopping list after the import. */
+  lines: ShoppingLine[]
+}
+
+export interface Store {
+  id: Id
+  name: string
+  /** The store items with no store of their own are bought at. Exactly one when there are stores. */
+  isDefault: boolean
 }
 
 export interface PrepTask {
@@ -628,6 +657,36 @@ export interface HouseholdInfo {
   /** Today in the household's time zone. */
   today: ISODate
   isOwner: boolean
+  /** Everyone in the household, with the name of their person. */
+  members: HouseholdMember[]
+  pendingInvites: PendingInvite[]
+}
+
+export interface HouseholdMember {
+  userId: string
+  name: string
+  role: 'owner' | 'member'
+  isYou: boolean
+}
+
+export interface PendingInvite {
+  id: Id
+  /** Epoch ms. */
+  expiresAt: number
+  createdAt: number
+}
+
+/** A new invite link. The token is part of the url. */
+export interface CreatedInvite {
+  id: Id
+  url: string
+  expiresAt: number
+}
+
+/** What an invite link opens, before the person decides to join. */
+export interface InvitePreview {
+  householdName: string
+  expiresAt: number
 }
 
 export interface DisplayPrefs {

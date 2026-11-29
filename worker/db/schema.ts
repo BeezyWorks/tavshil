@@ -722,6 +722,70 @@ export const shoppingList = sqliteTable(
 )
 
 /**
+ * A place the household shops (Schnucks, Costco). Optional: with none, the shopping list is one list. At most one live
+ * store is the default (kept by the service); items with no assignment fall to it.
+ */
+export const stores = sqliteTable(
+  'stores',
+  {
+    ...base(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [index('stores_household_idx').on(t.householdId, t.position)],
+)
+
+/**
+ * Which store an item is bought at, remembered per item rather than per line, so carrots stay at Costco whether they
+ * come from a planned recipe or were typed in. Keyed by catalog ingredient when there is one, and always by the
+ * normalized name (`nameKey`) so a typed line with no ingredient still matches.
+ */
+export const storeItems = sqliteTable(
+  'store_items',
+  {
+    ...base(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id),
+    storeId: text('store_id')
+      .notNull()
+      .references(() => stores.id),
+    ingredientId: text('ingredient_id').references(() => ingredients.id),
+    nameKey: text('name_key').notNull(),
+  },
+  (t) => [
+    index('store_items_household_idx').on(t.householdId, t.nameKey),
+    index('store_items_store_idx').on(t.storeId),
+    index('store_items_ingredient_idx').on(t.ingredientId),
+  ],
+)
+
+/**
+ * A Reminders item (the Siri bridge, BRIEF §9) that became a shopping line. Identified by a fingerprint the devices
+ * compute from the reminder's title and creation time, so two phones sharing a list agree on it. Unique per
+ * household, so a reminder is imported once however many devices run the import. `lineKey` is the shopping line it
+ * became (null while a device is still adding it); `doneAt` is when the reminder was seen completed.
+ */
+export const reminderImports = sqliteTable(
+  'reminder_imports',
+  {
+    ...base(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id),
+    fingerprint: text('fingerprint').notNull(),
+    lineKey: text('line_key'),
+    importedAt: integer('imported_at').notNull(),
+    doneAt: integer('done_at'),
+  },
+  (t) => [uniqueIndex('reminder_imports_uq').on(t.householdId, t.fingerprint)],
+)
+
+/**
  * A prep task ticked off. Tasks are computed (the prep schedule), so the mark is stored against the task's stable key
  * (`<mealId>:<dishId>:cook`, `eruv:<date>`); a mark whose task no longer exists is simply never shown.
  */

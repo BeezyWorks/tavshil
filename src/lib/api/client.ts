@@ -18,7 +18,9 @@ import type {
   CreatedApiKey,
   DisplayPrefs,
   Household,
+  CreatedInvite,
   HouseholdInfo,
+  InvitePreview,
   HostedMeal,
   HostedPage,
   HouseholdLocation,
@@ -47,6 +49,9 @@ import type {
   RecipeVersion,
   SharedRecipe,
   ShoppingLine,
+  ReminderImportItem,
+  ReminderImportResult,
+  Store,
   SuggestionResult,
   VersionEdit,
 } from './types'
@@ -57,6 +62,11 @@ export interface TavshilApi {
   updateHousehold(patch: { name?: string; location?: HouseholdLocation }): Promise<HouseholdInfo>
   getPrefs(): Promise<DisplayPrefs>
   setPrefs(prefs: Partial<DisplayPrefs>): Promise<DisplayPrefs>
+  createInvite(): Promise<CreatedInvite>
+  revokeInvite(id: Id): Promise<void>
+  previewInvite(token: string): Promise<InvitePreview>
+  /** Joins the household the invite belongs to (409 when you share your household with others). */
+  acceptInvite(token: string): Promise<{ householdId: Id; joined: boolean }>
   listApiKeys(): Promise<ApiKey[]>
   createApiKey(scope: 'read' | 'write'): Promise<CreatedApiKey>
   revokeApiKey(id: Id): Promise<void>
@@ -186,7 +196,20 @@ export interface TavshilApi {
   setShoppingChecked(lineId: Id, checked: boolean): Promise<ShoppingLine[]>
   /** The full order of the lines as shown. */
   setShoppingOrder(lineIds: Id[]): Promise<ShoppingLine[]>
-  addShoppingLine(name: string): Promise<ShoppingLine[]>
+  /** `storeId`: where it is bought (remembered for the item). */
+  addShoppingLine(name: string, storeId?: Id): Promise<ShoppingLine[]>
+  /** Remember where an item is bought (null: back to the default store). Applies to the item, not the line. */
+  setShoppingStore(lineId: Id, storeId: Id | null): Promise<ShoppingLine[]>
+  /** The Siri bridge (iOS): move Reminders items onto the list. Idempotent per fingerprint. */
+  importReminders(items: ReminderImportItem[]): Promise<ReminderImportResult>
+  getStores(): Promise<Store[]>
+  addStore(name: string): Promise<Store[]>
+  renameStore(id: Id, name: string): Promise<Store[]>
+  /** The stores in this order. */
+  reorderStores(ids: Id[]): Promise<Store[]>
+  setDefaultStore(id: Id): Promise<Store[]>
+  /** Its items go back to the default store. */
+  deleteStore(id: Id): Promise<Store[]>
   removeShoppingLine(lineId: Id): Promise<ShoppingLine[]>
   getPrepSchedule(): Promise<PrepDay[]>
   /** Tick prep tasks off (or back on) by their id (the task's stable key). */

@@ -11,24 +11,40 @@ import {
   Loading,
   Pill,
   Screen,
+  Sheet,
   Text,
   TextField,
 } from '@/components'
 import { api } from '@/lib/api/client'
-import { useOptimisticMutation, useShopping, useToday } from '@/lib/api/hooks'
-import type { ShoppingLine } from '@/lib/api/types'
+import {
+  stale,
+  useApiMutation,
+  useOptimisticMutation,
+  useShopping,
+  useStores,
+  useToday,
+} from '@/lib/api/hooks'
+import type { ShoppingLine, Store } from '@/lib/api/types'
+import { reminders } from '@/features/siri/reminders'
+import { useSiriSettings } from '@/features/siri/settings'
+import { useSiriSyncOnFocus } from '@/features/siri/useSiriSync'
 import { storage } from '@/lib/storage'
-import { SHOP } from '@/lib/strings'
+import { SHOP, SIRI } from '@/lib/strings'
 import { colors, fontSize, fonts, radius, space } from '@/theme/tokens'
 
 import {
   amountText,
   buildView,
   forWhat,
+  linesForStore,
   moveBefore,
+  moveStore,
   pantrySummary,
   shopMeals,
+  storeCounts,
+  storeName,
   validSelection,
+  validStore,
   type ShopGroup,
 } from './model'
 
@@ -51,12 +67,34 @@ function useSelection(): [string[], (next: string[]) => void] {
   return [sel, set]
 }
 
+const STORE_KEY = 'tavshil.shopping.store'
+
+/** The store picked on this device (null: all). */
+function useStorePick(): [string | null, (next: string | null) => void] {
+  const [pick, setPick] = useState<string | null>(() => storage.get(STORE_KEY) || null)
+  const set = useCallback((next: string | null) => {
+    setPick(next)
+    storage.set(STORE_KEY, next)
+  }, [])
+  return [pick, set]
+}
+
 export function ShoppingScreen() {
   const router = useRouter()
   const qc = useQueryClient()
   const today = useToday()
   const all = useShopping()
+  const [siri] = useSiriSettings()
+  useSiriSyncOnFocus()
   const [stored, setSelected] = useSelection()
+  const storesQ = useStores()
+  const stores = useMemo(() => storesQ.data ?? [], [storesQ.data])
+  const [storedStore, setStore] = useStorePick()
+  // Until the stores load, a remembered pick is trusted so the screen does not flash All.
+  const storeId = storesQ.data ? validStore(storedStore, stores) : storedStore
+  const defaultStore = stores.find((s) => s.isDefault)
+  const [managing, setManaging] = useState(false)
+  const [placing, setPlacing] = useState<ShoppingLine | null>(null)
   const meals = useMemo(() => shopMeals(all.data ?? []), [all.data])
   // Wait for the whole list before trusting a stored pick: until then every meal looks gone.
   const selected = useMemo(
@@ -65,7 +103,12 @@ export function ShoppingScreen() {
   )
   const picked = selected.length > 0
   const pick = useShopping(selected)
-  const data = picked ? pick.data : all.data
+  const picks = picked ? pick.data : all.data
+  const data = useMemo(
+    () => (picks && storeId ? linesForStore(picks, storeId) : picks),
+    [picks, storeId],
+  )
+  const counts = useMemo(() => storeCounts(picks ?? []), [picks])
   const [name, setName] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const flip = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
@@ -88,21 +131,48 @@ export function ShoppingScreen() {
     fromResult: (lines) => lines,
   })
   const add = useOptimisticMutation({
-    fn: (n: string) => api.addShoppingLine(n),
+    fn: (a: { name: string; storeId?: string }) => api.addShoppingLine(a.name, a.storeId),
     key: ['shopping'],
-    apply: (old: ShoppingLine[], n) => [
-      ...old,
-      {
-        id: `pending:${n}`,
-        name: n,
-        need: '',
-        checked: false,
-        custom: true,
-        meals: [],
-        staple: false,
-      },
-    ],
+    apply: (old: ShoppingLine[], a) =>
+      old.some((l) => !l.checked && l.name.toLowerCase() === a.name.toLowerCase())
+        ? old
+        : [
+            ...old,
+            {
+              id: `pending:${a.name}`,
+              name: a.name,
+              need: '',
+              checked: false,
+              custom: true,
+              meals: [],
+              staple: false,
+              storeId: a.storeId ?? defaultStore?.id,
+              storeAssigned: a.storeId ? true : undefined,
+            },
+          ],
     fromResult: (lines) => lines,
+  })
+  const place = useOptimisticMutation({
+    fn: (a: { id: string; storeId: string | null }) => api.setShoppingStore(a.id, a.storeId),
+    key: ['shopping'],
+    apply: (old: ShoppingLine[], a) => {
+      const name = old
+        .find((l) => l.id === a.id)
+        ?.name.trim()
+        .toLowerCase()
+      // The store belongs to the item: every line with that name moves with it.
+      return old.map((l) =>
+        l.id === a.id || l.name.trim().toLowerCase() === name
+          ? {
+              ...l,
+              storeId: a.storeId ?? defaultStore?.id,
+              storeAssigned: a.storeId ? true : undefined,
+            }
+          : l,
+      )
+    },
+    fromResult: (lines) => lines,
+    keys: [['stores']],
   })
   const del = useOptimisticMutation({
     fn: (id: string) => api.removeShoppingLine(id),
@@ -128,7 +198,11 @@ export function ShoppingScreen() {
   }
   const submit = () => {
     if (!name.trim()) return
-    add.mutate(name.trim())
+    // Typed while looking at a store (not the default), it is bought there.
+    add.mutate({
+      name: name.trim(),
+      storeId: storeId && storeId !== defaultStore?.id ? storeId : undefined,
+    })
     setName('')
   }
   const toggle = (id: string) =>
@@ -141,6 +215,9 @@ export function ShoppingScreen() {
     picked,
     onCheck: (c: boolean) => tick(l.id, c),
     onRemove: l.custom ? () => del.mutate(l.id) : undefined,
+    store: storeName(l, stores),
+    storeAssigned: !!l.storeAssigned,
+    onStore: stores.length ? () => setPlacing(l) : undefined,
   })
   const section = (g: ShopGroup, reorder: boolean) => (
     <View key={g.key} style={styles.section}>
@@ -168,9 +245,40 @@ export function ShoppingScreen() {
               />
             ))}
             <Pill label={SHOP.useSoon} onPress={() => router.push('/use-soon' as Href)} />
+            {reminders.supported && !siri.enabled ? (
+              <Pill
+                label={SIRI.shoppingLink}
+                dashed
+                onPress={() => router.push('/settings' as Href)}
+              />
+            ) : null}
           </View>
 
+          {stores.length ? (
+            <View style={styles.chips} accessibilityRole="menu">
+              <Pill
+                label={`${SHOP.all} · ${[...counts.values()].reduce((n, c) => n + c, 0)}`}
+                selected={!storeId}
+                onPress={() => setStore(null)}
+              />
+              {stores.map((s) => (
+                <Pill
+                  key={s.id}
+                  label={`${s.name} · ${counts.get(s.id) ?? 0}`}
+                  selected={storeId === s.id}
+                  onPress={() => setStore(s.id)}
+                />
+              ))}
+              <Pill label={SHOP.stores} dashed onPress={() => setManaging(true)} />
+            </View>
+          ) : (
+            <Pill label={SHOP.setUpStores} dashed onPress={() => setManaging(true)} />
+          )}
+
           {picked && pick.isLoading ? <Loading /> : null}
+          {storeId && picks && picks.length > 0 && data && data.length === 0 ? (
+            <Empty>{SHOP.storeEmpty}</Empty>
+          ) : null}
           {!picked && all.data.length === 0 ? <Empty>{SHOP.empty}</Empty> : null}
           {picked && pick.data && pick.data.length === 0 ? <Empty>{SHOP.nothing}</Empty> : null}
           {data && data.length > 0 ? (
@@ -251,7 +359,189 @@ export function ShoppingScreen() {
           </View>
         </View>
       )}
+      {managing ? <StoresSheet stores={stores} onClose={() => setManaging(false)} /> : null}
+      {placing ? (
+        <StorePicker
+          line={placing}
+          stores={stores}
+          onPick={(id) => {
+            place.mutate({ id: placing.id, storeId: id })
+            setPlacing(null)
+          }}
+          onClose={() => setPlacing(null)}
+        />
+      ) : null}
     </Screen>
+  )
+}
+
+/** Where do you buy it? One tap sets the store for the item and closes. */
+function StorePicker({
+  line,
+  stores,
+  onPick,
+  onClose,
+}: {
+  line: ShoppingLine
+  stores: Store[]
+  onPick: (id: string | null) => void
+  onClose: () => void
+}) {
+  const current = line.storeAssigned ? line.storeId : null
+  return (
+    <Sheet title={SHOP.storeTitle} subtitle={line.name} onClose={onClose}>
+      <View style={styles.group}>
+        {stores.map((s) => (
+          <Pressable
+            key={s.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: current === s.id }}
+            onPress={() => onPick(s.id)}
+            style={[styles.option, styles.sep]}
+          >
+            <Text variant="bodyStrong" style={styles.flex}>
+              {s.name}
+              {s.isDefault ? <Text variant="small">{`  ·  ${SHOP.storeDefault}`}</Text> : null}
+            </Text>
+            {current === s.id ? <Text color={colors.accent}>{'✓'}</Text> : null}
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: !current }}
+          onPress={() => onPick(null)}
+          style={styles.option}
+        >
+          <Text style={styles.flex}>{SHOP.storeNone}</Text>
+          {!current ? <Text color={colors.accent}>{'✓'}</Text> : null}
+        </Pressable>
+      </View>
+    </Sheet>
+  )
+}
+
+/** Add, rename, order, default and delete stores. */
+function StoresSheet({ stores, onClose }: { stores: Store[]; onClose: () => void }) {
+  const [name, setName] = useState('')
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
+  const addStore = useApiMutation((n: string) => api.addStore(n), stale.stores)
+  const rename = useApiMutation(
+    (a: { id: string; name: string }) => api.renameStore(a.id, a.name),
+    stale.stores,
+  )
+  const reorder = useApiMutation((ids: string[]) => api.reorderStores(ids), stale.stores)
+  const makeDefault = useApiMutation((id: string) => api.setDefaultStore(id), stale.stores)
+  const remove = useApiMutation((id: string) => api.deleteStore(id), stale.stores)
+  const submit = () => {
+    if (!name.trim()) return
+    addStore.mutate(name.trim())
+    setName('')
+  }
+  const ids = stores.map((s) => s.id)
+  return (
+    <Sheet
+      title={SHOP.stores}
+      onClose={onClose}
+      action={<Button label={SHOP.done} variant="ghost" small onPress={onClose} />}
+    >
+      <View style={styles.page}>
+        <Text variant="small">{SHOP.storeHelp}</Text>
+        {stores.length ? (
+          <View style={styles.group}>
+            {stores.map((s, i) => (
+              <View key={s.id} style={[styles.storeRow, i < stores.length - 1 && styles.sep]}>
+                {editing?.id === s.id ? (
+                  <View style={styles.storeEdit}>
+                    <View style={styles.addField}>
+                      <TextField
+                        label={SHOP.storeRename}
+                        value={editing.name}
+                        onChangeText={(v) => setEditing({ id: s.id, name: v })}
+                        onSubmitEditing={() => {
+                          if (editing.name.trim()) rename.mutate({ id: s.id, name: editing.name })
+                          setEditing(null)
+                        }}
+                      />
+                    </View>
+                    <Button
+                      label="Save"
+                      small
+                      disabled={!editing.name.trim()}
+                      onPress={() => {
+                        rename.mutate({ id: s.id, name: editing.name })
+                        setEditing(null)
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <Text variant="bodyStrong" style={styles.flex}>
+                    {s.name}
+                    {s.isDefault ? (
+                      <Text variant="small">{`  ·  ${SHOP.storeDefault}`}</Text>
+                    ) : null}
+                  </Text>
+                )}
+                <View style={styles.storeActions}>
+                  <Button
+                    label="↑"
+                    accessibilityLabel={`${SHOP.moveUp} ${s.name}`}
+                    variant="ghost"
+                    small
+                    disabled={i === 0}
+                    onPress={() => reorder.mutate(moveStore(ids, s.id, -1))}
+                  />
+                  <Button
+                    label="↓"
+                    accessibilityLabel={`${SHOP.moveDown} ${s.name}`}
+                    variant="ghost"
+                    small
+                    disabled={i === stores.length - 1}
+                    onPress={() => reorder.mutate(moveStore(ids, s.id, 1))}
+                  />
+                  <Button
+                    label={SHOP.storeRename}
+                    accessibilityLabel={`${SHOP.storeRename} ${s.name}`}
+                    variant="ghost"
+                    small
+                    onPress={() => setEditing({ id: s.id, name: s.name })}
+                  />
+                  {!s.isDefault ? (
+                    <Button
+                      label={SHOP.storeMakeDefault}
+                      accessibilityLabel={`${SHOP.storeMakeDefault}: ${s.name}`}
+                      variant="ghost"
+                      small
+                      onPress={() => makeDefault.mutate(s.id)}
+                    />
+                  ) : null}
+                  <Button
+                    label={SHOP.storeDelete}
+                    accessibilityLabel={`${SHOP.storeDelete} ${s.name}. ${SHOP.storeDeleteNote}`}
+                    variant="danger"
+                    small
+                    onPress={() => remove.mutate(s.id)}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text>{SHOP.setUpHint}</Text>
+        )}
+        <View style={styles.add}>
+          <View style={styles.addField}>
+            <TextField
+              label={SHOP.storeAdd}
+              value={name}
+              onChangeText={setName}
+              placeholder={SHOP.storePlaceholder}
+              onSubmitEditing={submit}
+            />
+          </View>
+          <Button label="+ Add" disabled={!name.trim()} onPress={submit} />
+        </View>
+      </View>
+    </Sheet>
   )
 }
 
@@ -290,6 +580,10 @@ interface RowProps {
   picked: boolean
   onCheck: (c: boolean) => void
   onRemove?: () => void
+  /** The name of the store it is bought at; absent with no stores. */
+  store?: string
+  storeAssigned: boolean
+  onStore?: () => void
 }
 
 /** One white group of lines; the handle on each moves it within the group. */
@@ -329,6 +623,9 @@ function Line({
   onCheck,
   onMoveTo,
   onRemove,
+  store,
+  storeAssigned,
+  onStore,
 }: RowProps & {
   index: number
   count: number
@@ -380,6 +677,21 @@ function Line({
         {why ? <Text variant="small">{why}</Text> : null}
         {line.have ? <Text variant="small">{`You have ${line.have} to use up`}</Text> : null}
         {line.note ? <Badge label={line.note} tone="info" style={styles.note} /> : null}
+        {onStore && store ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${SHOP.storeTitle} ${line.name}: ${store}`}
+            onPress={onStore}
+            hitSlop={8}
+            style={styles.storeTag}
+          >
+            <Text
+              variant="small"
+              color={storeAssigned ? colors.accent : colors.muted}
+              style={storeAssigned ? styles.storeTagOn : undefined}
+            >{`${store} ›`}</Text>
+          </Pressable>
+        ) : null}
       </View>
       {onRemove ? (
         <Button
@@ -442,6 +754,18 @@ const styles = StyleSheet.create({
   amount: { fontFamily: fonts.body, color: colors.muted },
   done: { textDecorationLine: 'line-through', color: colors.muted },
   note: { marginTop: 2 },
+  storeTag: { alignSelf: 'flex-start', paddingVertical: 2 },
+  storeTagOn: { fontFamily: fonts.bodySemiBold },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    minHeight: 52,
+  },
+  storeRow: { gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  storeEdit: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-end' },
+  storeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   handle: {
     paddingHorizontal: space.sm,
     paddingVertical: space.sm,

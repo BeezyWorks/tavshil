@@ -28,6 +28,13 @@
         }
       ],
       "expo-audio",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": false,
+          "remindersPermission": "Tavshil moves the items Siri adds to the Reminders list you pick onto your shopping list. It never touches your other lists."
+        }
+      ],
       "expo-secure-store",
       [
         "expo-widgets",
@@ -56,6 +63,7 @@
     "ios": {
       "bundleIdentifier": "com.beezyworks.tavshil",
       "supportsTablet": true,
+      "associatedDomains": ["applinks:tavshil.baderech.app"],
       "entitlements": {
         "com.apple.developer.usernotifications.time-sensitive": true
       },

@@ -31,7 +31,9 @@ import type {
   Course,
   HostedMeal,
   HostedPage,
+  CreatedInvite,
   HouseholdInfo,
+  InvitePreview,
   Id,
   Kind,
   KitchenItem,
@@ -41,6 +43,8 @@ import type {
   PlanView,
   PrepDay,
   Reaction,
+  ReminderImportResult,
+  Store,
   VersionEdit,
   TagCount,
 } from './types'
@@ -70,13 +74,25 @@ function people(): Promise<ServerPeople> {
   return peopleInflight
 }
 
-const info = (h: HouseholdInfo & { ownerUserId?: string }): HouseholdInfo => ({
+type ServerHouseholdInfo = Omit<HouseholdInfo, 'members'> & {
+  members: { userId: string; role: 'owner' | 'member'; personId: string | null; isYou: boolean }[]
+  persons: { id: string; name: string; userId: string | null }[]
+}
+
+const info = (h: ServerHouseholdInfo): HouseholdInfo => ({
   id: h.id,
   name: h.name,
   location: h.location,
   locationSet: h.locationSet,
   today: h.today,
   isOwner: h.isOwner,
+  members: (h.members ?? []).map((m) => ({
+    userId: m.userId,
+    role: m.role,
+    isYou: m.isYou,
+    name: h.persons?.find((p) => p.userId === m.userId)?.name ?? 'Member',
+  })),
+  pendingInvites: h.pendingInvites ?? [],
 })
 
 const meal = async (id: Id): Promise<MealDetail> =>
@@ -131,6 +147,13 @@ const patchShopping = async (body: object) =>
     (await http.patch<{ lines: Parameters<typeof adaptShopping>[0] }>('/shopping', body)).lines,
   )
 
+const getStores = async (): Promise<Store[]> =>
+  (await http.get<{ stores: (Store & { position: number })[] }>('/stores')).stores.map((s) => ({
+    id: s.id,
+    name: s.name,
+    isDefault: s.isDefault,
+  }))
+
 const TAG_TYPE_OUT = {
   allergen: 'allergen',
   ingredient: 'ingredient',
@@ -170,6 +193,18 @@ export const realApi: TavshilApi = {
     const p = await http.put<{ system: 'us' | 'metric' }>('/prefs', prefs)
     return { system: p.system }
   },
+  createInvite: async () => {
+    const i = await http.post<CreatedInvite & { token: string }>('/household/invites')
+    return { id: i.id, url: i.url, expiresAt: i.expiresAt }
+  },
+  revokeInvite: async (id) => {
+    await http.delete(`/household/invites/${id}`)
+  },
+  previewInvite: (token) => http.get<InvitePreview>(`/invites/${encodeURIComponent(token)}`),
+  acceptInvite: (token) =>
+    http.post<{ householdId: string; joined: boolean }>(
+      `/invites/${encodeURIComponent(token)}/accept`,
+    ),
   listApiKeys: async () => {
     const keys = await http.get<
       {
@@ -611,7 +646,36 @@ export const realApi: TavshilApi = {
 
   setShoppingChecked: (key, checked) => patchShopping({ check: [{ key, checked }] }),
   setShoppingOrder: (order) => patchShopping({ order }),
-  addShoppingLine: (name) => patchShopping({ addManual: [name] }),
+  addShoppingLine: (name, storeId) =>
+    patchShopping({ addManual: [storeId ? { text: name, store: storeId } : name] }),
+  setShoppingStore: (key, storeId) => patchShopping({ assign: [{ key, store: storeId }] }),
+  importReminders: async (items) => {
+    const r = await http.post<
+      Omit<ReminderImportResult, 'lines'> & { lines: Parameters<typeof adaptShopping>[0] }
+    >('/shopping/reminders', { items })
+    return { ...r, lines: adaptShopping(r.lines) }
+  },
+  getStores: getStores,
+  addStore: async (name) => {
+    await http.post('/stores', { name })
+    return getStores()
+  },
+  renameStore: async (id, name) => {
+    await http.patch(`/stores/${id}`, { name })
+    return getStores()
+  },
+  reorderStores: async (ids) => {
+    await http.post('/stores/order', { order: ids })
+    return getStores()
+  },
+  setDefaultStore: async (id) => {
+    await http.patch(`/stores/${id}`, { default: true })
+    return getStores()
+  },
+  deleteStore: async (id) => {
+    await http.delete(`/stores/${id}`)
+    return getStores()
+  },
   removeShoppingLine: (key) => patchShopping({ removeKeys: [key] }),
 
   getPrepSchedule: async (): Promise<PrepDay[]> => {

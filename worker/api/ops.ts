@@ -14,7 +14,9 @@ import * as prep from '../services/prep'
 import * as prefs from '../services/prefs'
 import * as recipes from '../services/recipes'
 import * as sharing from '../services/sharing'
+import * as reminders from '../services/reminders'
 import * as shopping from '../services/shopping'
+import * as stores from '../services/stores'
 import * as S from './schemas'
 
 export interface OpContext {
@@ -1093,7 +1095,12 @@ export const operations: Operation[] = [
       'The shopping list: totals for every meal with dishes minus unexpired use-soon items, with order and checked state',
     description:
       'Each line lists the meals and dishes that need it with each meal’s amount, `buyBy` (the earliest date it is needed) and `staple`. `mealIds` (comma-separated) gives only those meals’ amounts, with `total` across every meal when others need it too; manual lines are left out of a filtered list.',
-    input: z.object({ from: S.date.optional(), to: S.date.optional(), mealIds: S.ids.optional() }),
+    input: z.object({
+      from: S.date.optional(),
+      to: S.date.optional(),
+      mealIds: S.ids.optional(),
+      storeId: S.storeRef.optional(),
+    }),
     run: (c, i) => shopping.getShoppingList(c.db, c.actor, i),
   }),
   op({
@@ -1102,18 +1109,102 @@ export const operations: Operation[] = [
     path: '/shopping',
     tag: 'Shopping',
     scope: 'write',
-    summary: 'Check lines off, reorder them, add manual lines or notes',
-    input: z.object({
-      check: z.array(z.object({ key: z.string(), checked: z.boolean() })).optional(),
-      order: z.array(z.string()).optional(),
-      addManual: z
-        .array(z.union([z.string(), z.object({ text: z.string(), note: z.string().optional() })]))
-        .optional(),
-      removeKeys: z.array(z.string()).optional(),
-      notes: z.array(z.object({ key: z.string(), note: z.string().nullable() })).optional(),
-      uncheckAll: z.boolean().optional(),
-    }),
+    summary:
+      'Check lines off, reorder them, add manual lines or notes, or set where an item is bought',
+    description:
+      'A manual line that names a catalog ingredient merges with that ingredient’s planned line; adding what an unchecked line already says changes nothing. `addManual[].store` and `assign` remember the store per item (by ingredient, else by name), so it holds for planned and typed lines alike.',
+    input: S.shoppingUpdateInput,
     run: (c, i) => shopping.updateShoppingList(c.db, c.actor, i),
+  }),
+
+  op({
+    id: 'importReminders',
+    method: 'post',
+    path: '/shopping/reminders',
+    tag: 'Shopping',
+    scope: 'write',
+    summary: 'Import Apple Reminders items (the Siri bridge) onto the shopping list',
+    description:
+      'A device integration, not for AI use (no MCP tool). Each item is identified by a `fingerprint` (normalized title + creation time) that every device computes alike. An unknown open reminder is added through the same path as `addManual` and recorded; a known one is never imported again. A reminder completed in Reminders ticks its line; `checked` lists open reminders whose line is ticked in Tavshil. Answers per fingerprint with `imported`, `known` or `ignored` (unknown and already completed), plus the shopping list.',
+    input: S.reminderImportInput,
+    run: (c, i) => reminders.importReminders(c.db, c.actor, i),
+  }),
+
+  // ---- Stores ----
+  op({
+    id: 'listStores',
+    method: 'get',
+    path: '/stores',
+    tag: 'Shopping',
+    scope: 'read',
+    summary: 'The stores the household shops at, in order, one of them the default',
+    input: none,
+    run: async (c) => ({ stores: await stores.listStores(c.db, c.actor) }),
+  }),
+  op({
+    id: 'createStore',
+    method: 'post',
+    path: '/stores',
+    tag: 'Shopping',
+    scope: 'write',
+    status: 201,
+    summary: 'Add a store (the first one is the default)',
+    input: z.object({ name: z.string().min(1).max(100), default: z.boolean().optional() }),
+    run: (c, i) => stores.createStore(c.db, c.actor, i),
+  }),
+  op({
+    id: 'setUpStores',
+    method: 'put',
+    path: '/stores',
+    tag: 'Shopping',
+    scope: 'write',
+    summary:
+      'Set up stores in one go: creates the missing ones (matched by name) and puts them in this order',
+    input: z.object({
+      stores: z
+        .array(z.object({ name: z.string().min(1).max(100), default: z.boolean().optional() }))
+        .min(1)
+        .max(30),
+    }),
+    run: async (c, i) => ({ stores: await stores.setUpStores(c.db, c.actor, i.stores) }),
+  }),
+  op({
+    id: 'reorderStores',
+    method: 'post',
+    path: '/stores/order',
+    tag: 'Shopping',
+    scope: 'write',
+    summary: 'Put the stores in this order (ids or names)',
+    input: z.object({ order: z.array(S.storeRef).min(1).max(30) }),
+    run: async (c, i) => ({ stores: await stores.reorderStores(c.db, c.actor, i.order) }),
+  }),
+  op({
+    id: 'updateStore',
+    method: 'patch',
+    path: '/stores/:id',
+    tag: 'Shopping',
+    scope: 'write',
+    summary: 'Rename a store or make it the default',
+    input: z.object({
+      id: S.storeRef,
+      name: z.string().min(1).max(100).optional(),
+      default: z.literal(true).optional(),
+    }),
+    run: async (c, i) => {
+      if (i.name) await stores.renameStore(c.db, c.actor, i.id, i.name)
+      if (i.default) await stores.setDefaultStore(c.db, c.actor, i.id)
+      return { stores: await stores.listStores(c.db, c.actor) }
+    },
+  }),
+  op({
+    id: 'deleteStore',
+    method: 'delete',
+    path: '/stores/:id',
+    tag: 'Shopping',
+    scope: 'write',
+    summary: 'Delete a store; its items go back to the default store',
+    input: z.object({ id: S.storeRef }),
+    run: (c, i) => stores.deleteStore(c.db, c.actor, i.id),
   }),
 
   // ---- Kitchen ----

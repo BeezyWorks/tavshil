@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { Platform, Share, StyleSheet, View } from 'react-native'
 
 import {
   Badge,
@@ -20,7 +20,9 @@ import type { CreatedApiKey } from '@/lib/api/types'
 import { MCP_URL, OPENAPI_URL, REST_URL } from '@/lib/config'
 import { previewAlarm, stopAlarm } from '@/features/cook/alarm'
 import { canNotify } from '@/features/cook/notifications'
-import { REMINDERS } from '@/lib/strings'
+import { INVITES, REMINDERS } from '@/lib/strings'
+import { expiresIn } from '@/lib/invites'
+import { SiriCard } from '@/features/siri/SiriCard'
 import { ALARM_SOUNDS } from '@/features/cook/sounds'
 import { ALARM_SOUND_IDS, setUnits, useAlarmSound, useKeepAwakePref } from '@/lib/prefs'
 import { colors, radius, space } from '@/theme/tokens'
@@ -53,6 +55,7 @@ export function SettingsScreen() {
   return (
     <Screen title="Settings" subtitle="Your household, how amounts are shown, and your AI.">
       <HouseholdCard />
+      <PeopleCard />
       <UnitsCard />
       <CookingCard />
       {canNotify ? (
@@ -65,6 +68,7 @@ export function SettingsScreen() {
           />
         </Card>
       ) : null}
+      <SiriCard />
       <ConnectCard />
       <KeysCard />
       <AccountCard />
@@ -200,6 +204,93 @@ function HouseholdCard() {
           setMessage(null)
           save.mutate(undefined)
         }}
+      />
+    </Card>
+  )
+}
+
+// ---- People in the household and invites ----
+
+function PeopleCard() {
+  const { data } = useHouseholdInfo()
+  const [link, setLink] = useState<{ url: string; message: string } | null>(null)
+  const create = useApiMutation(() => api.createInvite(), stale.settings)
+  const revoke = useApiMutation((id: string) => api.revokeInvite(id), stale.settings)
+  if (!data) return null
+
+  const invite = async () => {
+    const made = await create.mutateAsync(undefined)
+    const message = INVITES.shareMessage(data.name)
+    if (Platform.OS === 'web') {
+      setLink({ url: made.url, message: (await copy(made.url)) ? INVITES.copied : INVITES.created })
+    } else {
+      setLink({ url: made.url, message: INVITES.created })
+      await Share.share({ message: `${message} ${made.url}`, url: made.url }).catch(() => {})
+    }
+  }
+
+  return (
+    <Card>
+      <SectionHeader title={INVITES.title} hint={INVITES.hint} />
+      {data.members.map((m, i) => (
+        <ListRow
+          key={m.userId}
+          title={m.isYou ? `${m.name} (${INVITES.you})` : m.name}
+          subtitle={m.role === 'owner' ? INVITES.owner : INVITES.member}
+          last={i === data.members.length - 1 && !data.pendingInvites.length}
+        />
+      ))}
+      {data.pendingInvites.length ? (
+        <>
+          <Text variant="bodyStrong">{INVITES.pending}</Text>
+          {data.pendingInvites.map((inv, i) => (
+            <ListRow
+              key={inv.id}
+              title={INVITES.expires(expiresIn(inv.expiresAt))}
+              right={
+                <Button
+                  label={INVITES.revoke}
+                  variant="danger"
+                  small
+                  loading={revoke.isPending && revoke.variables === inv.id}
+                  onPress={() => revoke.mutate(inv.id)}
+                />
+              }
+              last={i === data.pendingInvites.length - 1}
+            />
+          ))}
+        </>
+      ) : null}
+      {link ? (
+        <View style={{ gap: space.sm }}>
+          <Text variant="small" selectable>
+            {link.url}
+          </Text>
+          <Text variant="small" color={colors.accent}>
+            {link.message}
+          </Text>
+          <View style={styles.row}>
+            <CopyButton text={link.url} label={INVITES.copy} />
+            {Platform.OS !== 'web' ? (
+              <Button
+                label={INVITES.share}
+                variant="secondary"
+                small
+                onPress={() => void Share.share({ url: link.url, message: link.url })}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+      {create.error ? (
+        <Text color={colors.danger} accessibilityRole="alert">
+          {(create.error as Error).message}
+        </Text>
+      ) : null}
+      <Button
+        label={INVITES.invite}
+        loading={create.isPending}
+        onPress={() => void invite().catch(() => {})}
       />
     </Card>
   )

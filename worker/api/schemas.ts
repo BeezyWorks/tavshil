@@ -454,3 +454,51 @@ export const publicSearchInput = z.object({
   limit: int.optional(),
   offset: int.optional(),
 })
+
+// ---- Shopping and stores ----
+
+export const storeRef = z.string().min(1).max(100).describe('A store id or name')
+export const shoppingUpdateInput = z.object({
+  check: z.array(z.object({ key: z.string(), checked: z.boolean() })).optional(),
+  order: z.array(z.string()).optional(),
+  addManual: z
+    .array(
+      z.union([
+        z.string(),
+        z.object({
+          text: z.string(),
+          note: z.string().optional(),
+          store: storeRef
+            .nullable()
+            .optional()
+            .describe('Where you buy it; remembered for the item'),
+        }),
+      ]),
+    )
+    .optional(),
+  assign: z
+    .array(
+      z.object({
+        key: z.string().optional().describe('A line key from the shopping list'),
+        name: z.string().optional().describe('…or the item’s name'),
+        store: storeRef.nullable().describe('The store, or null to send it back to the default'),
+      }),
+    )
+    .optional(),
+  removeKeys: z.array(z.string()).optional(),
+  notes: z.array(z.object({ key: z.string(), note: z.string().nullable() })).optional(),
+  uncheckAll: z.boolean().optional(),
+})
+
+export const reminderImportInput = z.object({
+  items: z
+    .array(
+      z.object({
+        fingerprint: z.string().min(1).max(300).describe('Normalized title + creation time'),
+        text: z.string().max(300).describe('The reminder’s title'),
+        createdAt: z.string().max(40).optional().describe('When it was created (ISO)'),
+        completed: z.boolean().describe('Done in Reminders'),
+      }),
+    )
+    .max(200),
+})

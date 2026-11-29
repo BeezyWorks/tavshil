@@ -15,6 +15,7 @@ import * as prefs from './services/prefs'
 import * as recipes from './services/recipes'
 import * as sharing from './services/sharing'
 import * as shopping from './services/shopping'
+import * as stores from './services/stores'
 
 export interface ToolCtx {
   db: Db
@@ -684,30 +685,75 @@ export const TOOLS: Tool[] = [
     name: 'get_shopping_list',
     title: 'Get shopping list',
     description:
-      'The shopping list: one line per ingredient with the total needed across every meal with dishes (default: the next 30 days) minus unexpired use-soon items, with checked state, order and sourcing notes ("buy chalav Yisrael butter"). Each line lists the meals and dishes that need it with each meal’s amount, buyBy (the date it is first needed: the meal, or earlier when a step such as thawing starts the day before) and staple (salt, oil, flour: probably in the pantry). Pass mealIds for only those meals’ amounts (total then gives the amount across every meal). Brought dishes are not included.',
+      'The shopping list: one line per ingredient with the total needed across every meal with dishes (default: the next 30 days) minus unexpired use-soon items, with checked state, order and sourcing notes ("buy chalav Yisrael butter"). Each line lists the meals and dishes that need it with each meal’s amount, buyBy (the date it is first needed: the meal, or earlier when a step such as thawing starts the day before) and staple (salt, oil, flour: probably in the pantry). Pass mealIds for only those meals’ amounts (total then gives the amount across every meal). Brought dishes are not included. `stores` lists where the household shops (in order, the default flagged, with how many lines are left to buy at each); every line carries storeId (where it is bought: its assigned store, else the default) and storeAssigned. Pass storeId (an id or name) for only that store’s lines, which in the default store’s view include everything with no store. With no stores set up the list is one list.',
     readOnly: true,
     input: z.object({
       from: S.date.optional(),
       to: S.date.optional(),
       mealIds: z.array(S.id).optional(),
+      storeId: S.storeRef.optional(),
     }),
     run: async (c, a) => ok('Shopping list.', await shopping.getShoppingList(c.db, c.actor, a)),
+  }),
+  tool({
+    name: 'manage_stores',
+    title: 'Manage stores',
+    description:
+      'The stores the household shops at (Schnucks, Costco, Trader Joe’s). Optional: with none the shopping list is one list. Items with no store of their own are bought at the default store; assign items with update_shopping_list. Actions: list; set_up (stores: [{name, default?}], creates the missing ones and puts them in this order: use it for "set up my stores: Schnucks (default), Costco, Trader Joe’s"); create (name, default?); rename (ref, name); reorder (order: names or ids); set_default (ref); delete (ref: its items go back to the default store). Confirm before deleting.',
+    input: z.object({
+      action: z.enum(['list', 'set_up', 'create', 'rename', 'reorder', 'set_default', 'delete']),
+      name: z.string().optional(),
+      ref: S.storeRef.optional(),
+      default: z.boolean().optional(),
+      stores: z
+        .array(z.object({ name: z.string().min(1), default: z.boolean().optional() }))
+        .optional(),
+      order: z.array(S.storeRef).optional(),
+    }),
+    run: async (c, a) => {
+      const need = <T>(v: T | undefined, what: string): T => {
+        if (v === undefined || v === '') throw invalid(`${what} is required`)
+        return v
+      }
+      switch (a.action) {
+        case 'list':
+          return ok('Stores.', { stores: await stores.listStores(c.db, c.actor) })
+        case 'set_up':
+          return ok('Stores set up.', {
+            stores: await stores.setUpStores(c.db, c.actor, need(a.stores, 'stores')),
+          })
+        case 'create':
+          return ok(
+            'Store added.',
+            await stores.createStore(c.db, c.actor, {
+              name: need(a.name, 'name'),
+              default: a.default,
+            }),
+          )
+        case 'rename':
+          return ok(
+            'Store renamed.',
+            await stores.renameStore(c.db, c.actor, need(a.ref, 'ref'), need(a.name, 'name')),
+          )
+        case 'reorder':
+          return ok('Stores reordered.', {
+            stores: await stores.reorderStores(c.db, c.actor, need(a.order, 'order')),
+          })
+        case 'set_default':
+          return ok('Default store set.', {
+            stores: await stores.setDefaultStore(c.db, c.actor, need(a.ref, 'ref')),
+          })
+        case 'delete':
+          return ok('Store deleted.', await stores.deleteStore(c.db, c.actor, need(a.ref, 'ref')))
+      }
+    },
   }),
   tool({
     name: 'update_shopping_list',
     title: 'Update shopping list',
     description:
-      'Check lines off (by key from get_shopping_list), reorder them, add manual lines or notes, or remove manual lines.',
-    input: z.object({
-      check: z.array(z.object({ key: z.string(), checked: z.boolean() })).optional(),
-      order: z.array(z.string()).optional(),
-      addManual: z
-        .array(z.union([z.string(), z.object({ text: z.string(), note: z.string().optional() })]))
-        .optional(),
-      removeKeys: z.array(z.string()).optional(),
-      notes: z.array(z.object({ key: z.string(), note: z.string().nullable() })).optional(),
-      uncheckAll: z.boolean().optional(),
-    }),
+      'Check lines off (by key from get_shopping_list), reorder them, add manual lines or notes, remove manual lines, or say where an item is bought. "Add milk, I get it at Trader Joe’s" is addManual [{text: "milk", store: "Trader Joe’s"}]; assign [{name or key, store}] changes it later (store null sends it back to the default store). The store is remembered for the item, so it holds whether it comes from a planned recipe or was typed in. A line that names a known ingredient merges with that ingredient’s planned line, and adding something already on the list unchecked changes nothing. Set the stores up first with manage_stores.',
+    input: S.shoppingUpdateInput,
     run: async (c, a) =>
       ok('Shopping list updated.', await shopping.updateShoppingList(c.db, c.actor, a)),
   }),

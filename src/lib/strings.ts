@@ -87,6 +87,25 @@ export const SHOP = {
   pantry: 'Probably in the pantry',
   cart: 'In the cart',
   add: 'Add something',
+  all: 'All',
+  stores: 'Stores',
+  setUpStores: 'Set up stores',
+  setUpHint: 'Buy carrots at Costco and milk at Trader Joe’s? Sort your list by store.',
+  storeTitle: 'Where do you buy it?',
+  storeDefault: 'Default',
+  storeNone: 'Default store',
+  storeAdd: 'Add a store',
+  storePlaceholder: 'e.g. Costco',
+  storeRename: 'Rename',
+  storeMakeDefault: 'Make default',
+  storeDelete: 'Delete',
+  storeDeleteNote: 'Its items go back to the default store.',
+  storeHelp:
+    'Items with no store of their own are bought at the default store. Pick a store on any item and it is remembered.',
+  storeEmpty: 'Nothing to buy at this store.',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  done: 'Done',
 } as const
 
 /** The Plan page and the dinner flow. */
@@ -211,3 +230,61 @@ export const QUICK_CONSTRAINTS: QuickConstraint[] = [
     severity: 'strict' as const,
   })),
 ]
+
+export const INVITES = {
+  title: 'People in your household',
+  hint: 'Someone who joins shares your recipes, meals, shopping list and use-soon list.',
+  invite: 'Invite someone',
+  you: 'You',
+  owner: 'Owner',
+  member: 'Member',
+  pending: 'Open invites',
+  revoke: 'Revoke',
+  copy: 'Copy link',
+  share: 'Share link',
+  copied: 'Link copied. Send it to the person you want to join.',
+  created: 'Invite link ready. It works once.',
+  shareMessage: (household: string) => `Join ${household} on Tavshil:`,
+  expires: (when: string) => `Expires ${when}`,
+  joinTitle: (household: string) => `Join ${household}`,
+  joinLead: (household: string) => `You’ve been invited to join ${household} on Tavshil.`,
+  joinWhat:
+    'You’ll share the household’s recipes, meals, shopping list and use-soon list. Your own recipes and contacts come with you. Meals, pantry and kitchen equipment from your current household stay behind.',
+  joinButton: (household: string) => `Join ${household}`,
+  joinSignIn: (household: string) => `Sign in to join ${household}`,
+  gone: 'This invite isn’t valid',
+  goneBody:
+    'It may have expired, been used already or been revoked. Ask the person who sent it for a new link.',
+  conflict:
+    'You share your household with other people. Leave it first (Settings), then open the link again.',
+  already: 'You’re already in this household.',
+  goToPlan: 'Go to the plan',
+} as const
+
+/** Add items to the shopping list by Siri (iOS only): Siri writes to a Reminders list, Tavshil moves them over. */
+export const SIRI = {
+  title: 'Add items from Siri',
+  hint: 'Say “Hey Siri, add carrots to my shopping list”. On this phone only.',
+  explain:
+    'Siri saves what you say to a Reminders list. Tavshil moves each new item from the list you pick onto your shopping list. It never touches your other lists. You can turn this off any time.',
+  tips: [
+    'Say “Hey Siri, add carrots to my shopping list”.',
+    'To share with someone in your household, share that Reminders list with them in the Reminders app. Either phone can move the items over.',
+    'Avoid having two Reminders lists with the same name.',
+  ],
+  turnOn: 'Turn on',
+  turnOff: 'Turn off',
+  cancel: 'Not now',
+  denied:
+    'Tavshil can’t read Reminders. Turn on Reminders for Tavshil in your phone’s Settings, then try again.',
+  list: 'Which Reminders list',
+  listHint: 'Items on this list move to your shopping list.',
+  pickList: 'Pick a list',
+  noLists: 'No Reminders lists found. Create one in the Reminders app, for example “Shopping”.',
+  needList: 'Pick the list Siri saves to.',
+  after: 'After importing',
+  afterDelete: 'Delete it from Reminders',
+  afterKeep: 'Keep it in Reminders',
+  afterKeepHint: 'It’s marked done in Reminders when you check it off in Tavshil.',
+  shoppingLink: 'Add items from Siri',
+} as const

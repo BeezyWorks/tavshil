@@ -62,6 +62,7 @@ import type {
   RecipeSummary,
   RecipeVersion,
   ShoppingLine,
+  Store,
   Suggestion,
   SuggestionResult,
 } from './types'
@@ -75,6 +76,9 @@ let meals: Meal[] = buildMeals()
 let pantry: PantryRow[] = buildPantry()
 let collections: Collection[] = [...DEFAULT_COLLECTIONS]
 const shop = { checked: new Set<string>(), order: [] as string[], custom: [] as ShoppingLine[] }
+/** Stores and where each item is bought (by lower-case name; the mock has no ingredient ids). */
+let stores: Store[] = []
+const storeOf = new Map<string, Id>()
 const prepDone = new Set<string>()
 let seq = 100
 
@@ -561,10 +565,21 @@ function shoppingLines(mealIds?: Id[]): ShoppingLine[] {
     const i = shop.order.indexOf(id)
     return i < 0 ? 1e6 : i
   }
+  const fallback = stores.find((s) => s.isDefault)?.id
   return withCustom
     .map((l, i) => ({ l, i }))
     .sort((a, b) => rank(a.l.id) - rank(b.l.id) || a.i - b.i)
-    .map((x) => x.l)
+    .map((x) => {
+      const own = storeOf.get(x.l.name.trim().toLowerCase())
+      return { ...x.l, storeId: own ?? fallback, storeAssigned: own ? true : undefined }
+    })
+}
+
+/** Keeps exactly one default and returns a copy. */
+function settleStores(): Store[] {
+  if (stores.length && !stores.some((s) => s.isDefault))
+    stores[0] = { ...stores[0], isDefault: true }
+  return stores.map((s) => ({ ...s }))
 }
 
 // ---- Cooking schedule ----
@@ -1213,7 +1228,57 @@ export const mockApi: TavshilApi = {
     shop.custom = shop.custom.filter((l) => l.id !== id)
     return delay(shoppingLines())
   },
-  addShoppingLine: async (name) => {
+  setShoppingStore: async (id, storeId) => {
+    const line = shoppingLines().find((l) => l.id === id)
+    if (line) {
+      if (storeId) storeOf.set(line.name.trim().toLowerCase(), storeId)
+      else storeOf.delete(line.name.trim().toLowerCase())
+    }
+    return delay(shoppingLines())
+  },
+  importReminders: async (items) => {
+    const before = shoppingLines().length
+    for (const i of items) if (!i.completed) await mockApi.addShoppingLine(i.text)
+    const lines = shoppingLines()
+    return delay({
+      results: items.map((i) => ({
+        fingerprint: i.fingerprint,
+        status: i.completed ? ('ignored' as const) : ('imported' as const),
+      })),
+      checked: [],
+      importedCount: lines.length - before,
+      lines,
+    })
+  },
+  getStores: () => delay(settleStores()),
+  addStore: async (name) => {
+    stores.push({ id: nextId('store'), name: name.trim(), isDefault: stores.length === 0 })
+    return delay(settleStores())
+  },
+  renameStore: async (id, name) => {
+    stores = stores.map((s) => (s.id === id ? { ...s, name: name.trim() } : s))
+    return delay(settleStores())
+  },
+  reorderStores: async (ids) => {
+    const at = new Map(ids.map((id, i) => [id, i]))
+    stores = [...stores].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
+    return delay(settleStores())
+  },
+  setDefaultStore: async (id) => {
+    stores = stores.map((s) => ({ ...s, isDefault: s.id === id }))
+    return delay(settleStores())
+  },
+  deleteStore: async (id) => {
+    stores = stores.filter((s) => s.id !== id)
+    for (const [k, v] of storeOf) if (v === id) storeOf.delete(k)
+    return delay(settleStores())
+  },
+  addShoppingLine: async (name, storeId) => {
+    const dup = shoppingLines().some(
+      (l) => !l.checked && l.name.toLowerCase() === name.trim().toLowerCase(),
+    )
+    if (dup) return delay(shoppingLines())
+    if (storeId) storeOf.set(name.trim().toLowerCase(), storeId)
     shop.custom.push({
       id: nextId('sl-custom'),
       name,
@@ -1350,8 +1415,14 @@ export const mockApi: TavshilApi = {
       locationSet: true,
       today: TODAY,
       isOwner: true,
+      members: [{ userId: 'demo', name: 'Demo', role: 'owner', isYou: true }],
+      pendingInvites: [],
     }),
   updateHousehold: async () => demoOnly(),
+  createInvite: async () => demoOnly(),
+  revokeInvite: async () => demoOnly(),
+  previewInvite: async () => demoOnly(),
+  acceptInvite: async () => demoOnly(),
   getPrefs: () => delay({ system: 'us' as const }),
   setPrefs: async (p) => delay({ system: p.system ?? 'us' }),
   listApiKeys: () => delay([]),

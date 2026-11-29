@@ -154,12 +154,22 @@ export const useShopping = (mealIds?: Id[]) => {
     queryFn: () => api.getShoppingList(ids.length ? ids : undefined),
   })
 }
+/** The household's stores, in order. Empty until it sets some up. */
+export const useStores = () => useQuery({ queryKey: ['stores'], queryFn: () => api.getStores() })
 export const usePrep = () => useQuery({ queryKey: ['prep'], queryFn: () => api.getPrepSchedule() })
 export const useKitchen = () => useQuery({ queryKey: ['kitchen'], queryFn: () => api.getKitchen() })
 export const usePantry = () => useQuery({ queryKey: ['pantry'], queryFn: () => api.getPantry() })
 
 export const useHouseholdInfo = () =>
   useQuery({ queryKey: ['info'], queryFn: () => api.getHouseholdInfo(), staleTime: 60_000 })
+/** What an invite link opens; no sign-in needed. A bad link is a 404, not worth retrying. */
+export const useInvitePreview = (token: string) =>
+  useQuery({
+    queryKey: ['invite', token],
+    queryFn: () => api.previewInvite(token),
+    retry: false,
+    staleTime: 0,
+  })
 export const usePrefs = () => useQuery({ queryKey: ['prefs'], queryFn: () => api.getPrefs() })
 export const useApiKeys = () => useQuery({ queryKey: ['keys'], queryFn: () => api.listApiKeys() })
 
@@ -216,6 +226,8 @@ export const stale = {
   ],
   collections: [['collections']],
   shopping: [['shopping']],
+  /** Store changes move which lines show where. */
+  stores: [['stores'], ['shopping']],
   /** Done marks only change the prep list (and the next-task line the tabs show). */
   prep: [['prep']],
   pantry: [['pantry'], ['shopping'], ['suggestions']],
