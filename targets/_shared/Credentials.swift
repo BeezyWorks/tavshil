@@ -17,14 +17,20 @@ struct Credentials: Codable, Equatable, Sendable {
 
 /// The keychain item that holds `Credentials`: service `tavshil.devices`, account `credentials`, in the access group
 /// `$(AppIdentifierPrefix)com.beezyworks.tavshil.shared` that the app and the shopping widget both list in their
-/// entitlements. The Watch has its own keychain (no sharing with the phone), so there it is a plain item.
+/// entitlements. The Watch has its own keychain (no sharing with the phone); there the item lives in
+/// `$(AppIdentifierPrefix)com.beezyworks.tavshil.watch.shared`, shared by the Watch app and its complications.
 ///
 /// The Expo module `modules/tavshil-devices` writes the same item from the app (`KeychainWriter.swift`); keep the
 /// service, account and access group in step.
 enum CredentialStore {
   static let service = "tavshil.devices"
   static let account = "credentials"
-  static let groupSuffix = "com.beezyworks.tavshil.shared"
+  #if os(watchOS)
+    /// The Watch has its own keychain, shared only between the Watch app and its complications.
+    static let groupSuffix = "com.beezyworks.tavshil.watch.shared"
+  #else
+    static let groupSuffix = "com.beezyworks.tavshil.shared"
+  #endif
 
   static func load() -> Credentials? {
     for group in groups {
@@ -76,12 +82,8 @@ enum CredentialStore {
   }
 
   private static var sharedGroup: String? {
-    #if os(watchOS)
-      return nil
-    #else
-      guard let prefix = appIdentifierPrefix else { return nil }
-      return prefix + groupSuffix
-    #endif
+    guard let prefix = appIdentifierPrefix else { return nil }
+    return prefix + groupSuffix
   }
 
   /// `AB366ZP245.`: the team prefix, learned from the access group the keychain gives a throwaway item (the same

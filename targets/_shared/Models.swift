@@ -132,3 +132,31 @@ struct UpNext: Decodable, Equatable, Sendable {
   var meal: UpNextMeal?
   var today: String?
 }
+
+// MARK: - Up next, as shown on small screens
+
+/// "Tonight's dinner · 7:00" / "Roast chicken" / "Start at 4:30 · 6 people". The phone sends this in the Watch context
+/// (its `WidgetSnapshot.next`); `init(meal:)` builds the same thing from `GET /v1/up-next`.
+struct UpNextInfo: Codable, Equatable, Sendable {
+  var kicker: String
+  var title: String
+  var sub: String
+  var cookUrl: String?
+
+  init(kicker: String, title: String, sub: String, cookUrl: String? = nil) {
+    self.kicker = kicker
+    self.title = title
+    self.sub = sub
+    self.cookUrl = cookUrl
+  }
+
+  init(meal: UpNextMeal) {
+    kicker = [meal.label, meal.timeText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    title = meal.mainDish?.title ?? meal.title
+    var parts: [String] = []
+    if let start = meal.startAt, !start.isEmpty { parts.append("Start at \(start)") }
+    if let n = meal.people, n > 0 { parts.append(n == 1 ? "1 person" : "\(n) people") }
+    sub = parts.joined(separator: " · ")
+    cookUrl = nil
+  }
+}

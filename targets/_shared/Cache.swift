@@ -1,15 +1,32 @@
 import Foundation
 
 /// Where native screens keep what they last saw, so a widget draws at once and offline. The app group on iOS
-/// (`group.com.beezyworks.tavshil`, shared by the app and the shopping widget); plain defaults on the Watch.
+/// (`group.com.beezyworks.tavshil`, shared by the app and the shopping widget); on the Watch its own group
+/// (`group.com.beezyworks.tavshil.watch`, shared by the Watch app and its complications).
 enum SharedDefaults {
-  static let suite = "group.com.beezyworks.tavshil"
-  static var store: UserDefaults {
-    #if os(watchOS)
-      return .standard
-    #else
-      return UserDefaults(suiteName: suite) ?? .standard
-    #endif
+  #if os(watchOS)
+    static let suite = "group.com.beezyworks.tavshil.watch"
+  #else
+    static let suite = "group.com.beezyworks.tavshil"
+  #endif
+  static var store: UserDefaults { UserDefaults(suiteName: suite) ?? .standard }
+}
+
+/// The last "up next" seen (from the server or the phone), for complications.
+enum UpNextCache {
+  static let key = "tavshil.upnext.cache"
+
+  static func load() -> UpNextInfo? {
+    guard let data = SharedDefaults.store.data(forKey: key) else { return nil }
+    return try? JSONDecoder().decode(UpNextInfo.self, from: data)
+  }
+
+  static func save(_ info: UpNextInfo?) {
+    if let info, let data = try? JSONEncoder().encode(info) {
+      SharedDefaults.store.set(data, forKey: key)
+    } else {
+      SharedDefaults.store.removeObject(forKey: key)
+    }
   }
 }
 
@@ -42,6 +59,6 @@ enum ShoppingCache {
   }
 
   static func clear() {
-    for k in [listKey, pendingKey, touchedKey] { SharedDefaults.store.removeObject(forKey: k) }
+    for k in [listKey, pendingKey, touchedKey, UpNextCache.key] { SharedDefaults.store.removeObject(forKey: k) }
   }
 }

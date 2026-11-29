@@ -14,6 +14,8 @@ enum TavshilAPIError: Error, Equatable {
 struct TavshilAPI {
   var credentials: Credentials
   var session: URLSession = .shared
+  /// Per request, in seconds. Complications use a short one.
+  var timeout: TimeInterval = 15
 
   /// An API for the stored credentials, or nil when signed out.
   static func current() -> TavshilAPI? {
@@ -42,7 +44,7 @@ struct TavshilAPI {
   private func send<T: Decodable>(_ method: Method, _ path: String, body: Data? = nil) async throws -> T {
     let base = credentials.apiUrl.hasSuffix("/") ? String(credentials.apiUrl.dropLast()) : credentials.apiUrl
     guard let url = URL(string: base + path) else { throw TavshilAPIError.badResponse }
-    var req = URLRequest(url: url, timeoutInterval: 15)
+    var req = URLRequest(url: url, timeoutInterval: timeout)
     req.httpMethod = method.rawValue
     req.setValue("Bearer \(credentials.key)", forHTTPHeaderField: "Authorization")
     req.setValue("application/json", forHTTPHeaderField: "Accept")

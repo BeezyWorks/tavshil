@@ -33,9 +33,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
   @discardableResult
   func update(json: String) -> Bool {
     guard let object = Self.parse(json) else { return false }
-    for (k, v) in object {
-      if v is NSNull { context.removeValue(forKey: k) } else { context[k] = v }
-    }
+    // Top-level nulls were stripped by `parse`, so "remove this key" is read from the raw JSON.
+    for k in nullKeys(json) { context.removeValue(forKey: k) }
+    for (k, v) in object { context[k] = v }
     return push()
   }
 
@@ -49,6 +49,13 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     return true
   }
 
+  private func nullKeys(_ json: String) -> [String] {
+    guard let data = json.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return [] }
+    return raw.filter { $0.value is NSNull }.map(\.key)
+  }
+
   private func push() -> Bool {
     guard let session, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled
     else { return false }
@@ -60,11 +67,23 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     }
   }
 
+  /// A property list (which WatchConnectivity requires) has no null: drop nulls at every depth, so a timer with
+  /// `endsAt: null` still goes through.
   private static func parse(_ json: String) -> [String: Any]? {
     guard let data = json.data(using: .utf8),
       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     else { return nil }
-    return object
+    return stripNulls(object) as? [String: Any]
+  }
+
+  private static func stripNulls(_ value: Any) -> Any {
+    if let dict = value as? [String: Any] {
+      return dict.filter { !($0.value is NSNull) }.mapValues(stripNulls)
+    }
+    if let array = value as? [Any] {
+      return array.filter { !($0 is NSNull) }.map(stripNulls)
+    }
+    return value
   }
 
   private static func text(_ message: [String: Any]) -> String? {
