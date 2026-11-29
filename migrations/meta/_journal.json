@@ -134,6 +134,20 @@
       "when": 1795911390661,
       "tag": "0018_damp_salo",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795957087879,
+      "tag": "0019_good_mach_iv",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795957095242,
+      "tag": "0020_public_scorpion",
+      "breakpoints": true
     }
   ]
 }

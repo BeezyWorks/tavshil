@@ -16,7 +16,7 @@ import * as recipes from '../services/recipes'
 import * as sharing from '../services/sharing'
 import * as reminders from '../services/reminders'
 import * as shopping from '../services/shopping'
-import * as stores from '../services/stores'
+import * as sections from '../services/sections'
 import * as S from './schemas'
 
 export interface OpContext {
@@ -1099,7 +1099,7 @@ export const operations: Operation[] = [
       from: S.date.optional(),
       to: S.date.optional(),
       mealIds: S.ids.optional(),
-      storeId: S.storeRef.optional(),
+      sectionId: S.sectionRef.optional(),
     }),
     run: (c, i) => shopping.getShoppingList(c.db, c.actor, i),
   }),
@@ -1112,7 +1112,7 @@ export const operations: Operation[] = [
     summary:
       'Check lines off, reorder them, add manual lines or notes, or set where an item is bought',
     description:
-      'A manual line that names a catalog ingredient merges with that ingredient’s planned line; adding what an unchecked line already says changes nothing. `addManual[].store` and `assign` remember the store per item (by ingredient, else by name), so it holds for planned and typed lines alike.',
+      'A manual line that names a catalog ingredient merges with that ingredient’s planned line; adding what an unchecked line already says changes nothing. `addManual[].section` and `assign` remember the section per item (by ingredient, else by name), so it holds for planned and typed lines alike. `move` puts one line in another section for this trip only, leaving the remembered section alone.',
     input: S.shoppingUpdateInput,
     run: (c, i) => shopping.updateShoppingList(c.db, c.actor, i),
   }),
@@ -1130,81 +1130,86 @@ export const operations: Operation[] = [
     run: (c, i) => reminders.importReminders(c.db, c.actor, i),
   }),
 
-  // ---- Stores ----
+  // ---- Sections ----
   op({
-    id: 'listStores',
+    id: 'listSections',
     method: 'get',
-    path: '/stores',
+    path: '/sections',
     tag: 'Shopping',
     scope: 'read',
-    summary: 'The stores the household shops at, in order, one of them the default',
+    summary:
+      'The sections of the shopping list (stores or aisles), in order, with the items remembered for each; at most one is the default',
     input: none,
-    run: async (c) => ({ stores: await stores.listStores(c.db, c.actor) }),
+    run: async (c) => ({ sections: await sections.listSectionsWithItems(c.db, c.actor) }),
   }),
   op({
-    id: 'createStore',
+    id: 'createSection',
     method: 'post',
-    path: '/stores',
+    path: '/sections',
     tag: 'Shopping',
     scope: 'write',
     status: 201,
-    summary: 'Add a store (the first one is the default)',
+    summary: 'Add a section (a store or an aisle)',
     input: z.object({ name: z.string().min(1).max(100), default: z.boolean().optional() }),
-    run: (c, i) => stores.createStore(c.db, c.actor, i),
+    run: (c, i) => sections.createSection(c.db, c.actor, i),
   }),
   op({
-    id: 'setUpStores',
+    id: 'setUpSections',
     method: 'put',
-    path: '/stores',
+    path: '/sections',
     tag: 'Shopping',
     scope: 'write',
     summary:
-      'Set up stores in one go: creates the missing ones (matched by name) and puts them in this order',
+      'Set up sections in one go: creates the missing ones (matched by name) and puts them in this order',
     input: z.object({
-      stores: z
+      sections: z
         .array(z.object({ name: z.string().min(1).max(100), default: z.boolean().optional() }))
         .min(1)
         .max(30),
     }),
-    run: async (c, i) => ({ stores: await stores.setUpStores(c.db, c.actor, i.stores) }),
+    run: async (c, i) => ({ sections: await sections.setUpSections(c.db, c.actor, i.sections) }),
   }),
   op({
-    id: 'reorderStores',
+    id: 'reorderSections',
     method: 'post',
-    path: '/stores/order',
+    path: '/sections/order',
     tag: 'Shopping',
     scope: 'write',
-    summary: 'Put the stores in this order (ids or names)',
-    input: z.object({ order: z.array(S.storeRef).min(1).max(30) }),
-    run: async (c, i) => ({ stores: await stores.reorderStores(c.db, c.actor, i.order) }),
+    summary: 'Put the sections in this order (ids or names)',
+    input: z.object({ order: z.array(S.sectionRef).min(1).max(30) }),
+    run: async (c, i) => ({ sections: await sections.reorderSections(c.db, c.actor, i.order) }),
   }),
   op({
-    id: 'updateStore',
+    id: 'updateSection',
     method: 'patch',
-    path: '/stores/:id',
+    path: '/sections/:id',
     tag: 'Shopping',
     scope: 'write',
-    summary: 'Rename a store or make it the default',
+    summary: 'Rename a section, or make it the default (false: no default)',
     input: z.object({
-      id: S.storeRef,
+      id: S.sectionRef,
       name: z.string().min(1).max(100).optional(),
-      default: z.literal(true).optional(),
+      default: z.boolean().optional(),
     }),
     run: async (c, i) => {
-      if (i.name) await stores.renameStore(c.db, c.actor, i.id, i.name)
-      if (i.default) await stores.setDefaultStore(c.db, c.actor, i.id)
-      return { stores: await stores.listStores(c.db, c.actor) }
+      if (i.name) await sections.renameSection(c.db, c.actor, i.id, i.name)
+      if (i.default === true) await sections.setDefaultSection(c.db, c.actor, i.id)
+      if (i.default === false) {
+        const s = await sections.findSection(c.db, c.actor, i.id)
+        if (s.isDefault) await sections.setDefaultSection(c.db, c.actor, null)
+      }
+      return { sections: await sections.listSectionsWithItems(c.db, c.actor) }
     },
   }),
   op({
-    id: 'deleteStore',
+    id: 'deleteSection',
     method: 'delete',
-    path: '/stores/:id',
+    path: '/sections/:id',
     tag: 'Shopping',
     scope: 'write',
-    summary: 'Delete a store; its items go back to the default store',
-    input: z.object({ id: S.storeRef }),
-    run: (c, i) => stores.deleteStore(c.db, c.actor, i.id),
+    summary: 'Delete a section; its items go to the default section, if any',
+    input: z.object({ id: S.sectionRef }),
+    run: (c, i) => sections.deleteSection(c.db, c.actor, i.id),
   }),
 
   // ---- Kitchen ----

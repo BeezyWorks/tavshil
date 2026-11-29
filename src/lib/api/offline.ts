@@ -70,7 +70,7 @@ export async function warmOfflineCache(qc: QueryClient) {
     get(['collections'], () => api.getCollections()),
     get(['upcoming'], () => api.getUpcoming()),
     get(['shopping'], () => api.getShoppingList()),
-    get(['stores'], () => api.getStores()),
+    get(['sections'], () => api.getSections()),
     get(['prep'], () => api.getPrepSchedule()),
     get(['pantry'], () => api.getPantry()),
     get(['kitchen'], () => api.getKitchen()),

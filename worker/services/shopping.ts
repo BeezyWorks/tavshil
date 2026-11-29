@@ -20,14 +20,15 @@ import { corePantry, mealsInRange, nextChametzCutoff, planMeals, type MealRow } 
 import { getPrefs } from './prefs'
 import { addDaysStr, firstTaskDates, prepInputs } from './prep'
 import {
-  assignedStore,
-  findStore,
+  assignedSection,
+  findSection,
   itemOfName,
-  listStores,
+  listSections,
   loadAssignments,
-  pickStore,
-  setItemStore,
-} from './stores'
+  noSuchSection,
+  pickSection,
+  setItemSection,
+} from './sections'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shopping list (BRIEF §9): totals come from every meal with dishes minus pantry; order, checked state and manual
@@ -39,8 +40,8 @@ export interface ShoppingInput {
   to?: string
   /** Only what these meals need: their own amounts, with the total across every meal alongside. */
   mealIds?: string[]
-  /** Only this store's lines (id or name); the default store's view includes items with no store. */
-  storeId?: string
+  /** Only this section's lines (id or name), as the list shows them (a line moved for this trip counts where it is now). */
+  sectionId?: string
 }
 
 export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput = {}) {
@@ -74,7 +75,7 @@ export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput
     )
   }
   // Independent reads, in parallel: each one is a round trip to D1.
-  const [plan, pantry, prefsAll, stored, catalog, storeList, assignments] = await Promise.all([
+  const [plan, pantry, prefsAll, stored, catalog, sectionList, assignments] = await Promise.all([
     planMeals(db, actor.householdId, ranged),
     corePantry(db, actor.householdId),
     getPrefs(db, actor),
@@ -86,16 +87,28 @@ export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput
       )
       .orderBy(asc(s.shoppingList.position)),
     loadCatalog(db, actor.householdId),
-    listStores(db, actor),
+    listSections(db, actor),
     loadAssignments(db, actor.householdId),
   ])
-  const wanted = input.storeId ? pickStore(storeList, input.storeId) : undefined
-  if (input.storeId && !wanted) throw notFound('Store')
-  const defaultStore = storeList.find((st) => st.isDefault)?.id ?? null
-  /** The store a line is bought at: its assignment, else the default; and whether it was assigned. */
-  const storeOf = (item: { ingredientId?: string | null; name: string }) => {
-    const assigned = assignedStore(assignments, item)
-    return { storeId: assigned ?? defaultStore, storeAssigned: !!assigned }
+  const wanted = input.sectionId ? pickSection(sectionList, input.sectionId) : undefined
+  if (input.sectionId && !wanted) throw noSuchSection(sectionList, input.sectionId)
+  const defaultSection = sectionList.find((st) => st.isDefault)?.id ?? null
+  const live = new Set(sectionList.map((st) => st.id))
+  /**
+   * The section a line shows in: moved there for this trip, else the item's remembered section, else the default
+   * (null with none). `sectionAssigned`: the item has a remembered section; `sectionOnce`: moved for this trip.
+   */
+  const sectionOf = (
+    item: { ingredientId?: string | null; name: string },
+    once: string | null | undefined,
+  ) => {
+    const assigned = assignedSection(assignments, item)
+    const moved = once && live.has(once) ? once : null
+    return {
+      sectionId: moved ?? assigned ?? defaultSection,
+      sectionAssigned: !!assigned,
+      sectionOnce: !!moved,
+    }
   }
   const prep = prepInputs(ranged, plan, loc)
   const meals = prep.meals
@@ -192,7 +205,7 @@ export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput
       note: row?.note ?? null,
       sourcingNotes: [...(sourcing.get(nameKey(l.name)) ?? [])],
       position: row?.position ?? null,
-      ...storeOf({ ingredientId: l.ingredientId, name: l.name }),
+      ...sectionOf({ ingredientId: l.ingredientId, name: l.name }, row?.sectionId),
     }
   })
   // Manual lines belong to no meal, so a list filtered by meal leaves them out.
@@ -228,7 +241,7 @@ export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput
             note: r.note,
             sourcingNotes: [] as string[],
             position: r.position,
-            ...storeOf({ ingredientId: r.ingredientId, name: text }),
+            ...sectionOf({ ingredientId: r.ingredientId, name: text }, r.sectionId),
           }
         })
   const everything = [...lines, ...manual]
@@ -241,11 +254,11 @@ export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput
   })
   const toBuy = (l: (typeof everything)[number]) =>
     !l.checked && (l.manual || l.asked || l.toBuy.length > 0 || l.unquantified)
-  const stores = storeList.map((st) => ({
+  const sections = sectionList.map((st) => ({
     ...st,
-    count: everything.filter((l) => l.storeId === st.id && toBuy(l)).length,
+    count: everything.filter((l) => l.sectionId === st.id && toBuy(l)).length,
   }))
-  const all = wanted ? everything.filter((l) => l.storeId === wanted.id) : everything
+  const all = wanted ? everything.filter((l) => l.sectionId === wanted.id) : everything
   const shown = filter ? meals.filter((m) => filter.has(m.id)) : meals
   return {
     from,
@@ -262,9 +275,9 @@ export async function getShoppingList(db: Db, actor: Actor, input: ShoppingInput
       slot: m.slot,
     })),
     lines: all,
-    /** Where the household shops, in order, with how many lines are still to buy at each. Empty: no stores set up. */
-    stores,
-    storeId: wanted?.id ?? null,
+    /** Where the household shops, in order, with how many lines are still to buy at each. Empty: no sections set up. */
+    sections,
+    sectionId: wanted?.id ?? null,
     buyCount: all.filter(toBuy).length,
     note: shown.length
       ? 'Totals are what the planned meals need minus unexpired use-soon items.'
@@ -278,12 +291,20 @@ export interface ShoppingUpdate {
   order?: string[]
   /**
    * Lines to add. Text that matches a catalog ingredient (name or alias) is attached to it, so it merges with the
-   * planned line for that ingredient. Adding what an unchecked line already says is a no-op. `store` (id or name)
+   * planned line for that ingredient. Adding what an unchecked line already says is a no-op. `section` (id or name)
    * remembers where that item is bought.
    */
-  addManual?: (string | { text: string; note?: string; store?: string | null })[]
-  /** Remember (or, with store null, forget) where an item is bought: a line `key`, or a `name`. */
-  assign?: { key?: string; name?: string; store: string | null }[]
+  addManual?: (string | { text: string; note?: string; section?: string | null })[]
+  /**
+   * Remember (or, with section null, forget) where an item is bought, from now on: a line `key`, or a `name` (works for
+   * items not on the list). Given by key, it also undoes a move of that line.
+   */
+  assign?: { key?: string; name?: string; section: string | null }[]
+  /**
+   * Buy a line in another section this time only, leaving the item's remembered section alone. `section` null puts it
+   * back where it belongs. It holds until the line is needed again (re-added, or everything unchecked).
+   */
+  move?: { key: string; section: string | null }[]
   removeKeys?: string[]
   notes?: { key: string; note: string | null }[]
   uncheckAll?: boolean
@@ -306,6 +327,14 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
       ),
     loadCatalog(db, actor.householdId),
   ])
+  // Every section named must exist before anything changes, so one misspelling does not leave half a batch applied.
+  const refs = [
+    ...(input.assign ?? []).map((a) => a.section),
+    ...(input.addManual ?? []).map((t) => (typeof t === 'string' ? null : t.section)),
+    ...(input.move ?? []).map((m) => m.section),
+  ].filter((r): r is string => !!r)
+  const sectionRows = refs.length ? await listSections(db, actor) : []
+  for (const r of refs) if (!pickSection(sectionRows, r)) throw noSuchSection(sectionRows, r)
   let nextPos = stored.reduce((n, r) => Math.max(n, r.position + 1), 0)
   const byKey = new Map<string, (typeof stored)[number]>()
   for (const r of stored) byKey.set(r.ingredientId ? `ing:${r.ingredientId}` : `manual:${r.id}`, r)
@@ -327,9 +356,9 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
     const text = (typeof t === 'string' ? t : t.text).trim().replace(/\s+/g, ' ')
     if (!text) throw invalid('A manual line needs text')
     const note = typeof t === 'string' ? null : (t.note ?? null)
-    const store = typeof t === 'string' ? undefined : t.store
+    const section = typeof t === 'string' ? undefined : t.section
     const ing = catalog.find(text)
-    if (store) await findStore(db, actor, store)
+    if (section) await findSection(db, actor, section)
     if (ing) {
       const key = `ing:${ing.id}`
       added.push(key)
@@ -350,7 +379,7 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
         // Bought already (needed again) or only a tick/order row (now asked for): an added line, unchecked.
         const [updated] = await db
           .update(s.shoppingList)
-          .set({ checked: false, manual: text, ...(note !== null && { note }) })
+          .set({ checked: false, manual: text, sectionId: null, ...(note !== null && { note }) })
           .where(eq(s.shoppingList.id, have.id))
           .returning()
         byKey.set(key, updated)
@@ -370,8 +399,8 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
         added.push(`manual:${created.id}`)
       }
     }
-    if (store)
-      await setItemStore(db, actor, { ingredientId: ing?.id, name: ing?.name ?? text }, store)
+    if (section)
+      await setItemSection(db, actor, { ingredientId: ing?.id, name: ing?.name ?? text }, section)
   }
   for (const a of input.assign ?? []) {
     let item: { ingredientId?: string | null; name: string } | undefined
@@ -386,7 +415,28 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
       if (!item) throw notFound(`Shopping line ${a.key}`)
     } else if (a.name?.trim()) item = itemOfName(catalog, a.name.trim())
     else throw invalid('Give the line key or the name of the item')
-    await setItemStore(db, actor, item, a.store)
+    await setItemSection(db, actor, item, a.section)
+    const r = a.key ? byKey.get(a.key) : undefined
+    if (r?.sectionId)
+      await db.update(s.shoppingList).set({ sectionId: null }).where(eq(s.shoppingList.id, r.id))
+  }
+  if (input.move?.length) {
+    const assignments = await loadAssignments(db, actor.householdId)
+    const fallback = sectionRows.find((st) => st.isDefault)?.id ?? null
+    for (const m of input.move) {
+      const r = await row(m.key)
+      const to = m.section === null ? null : pickSection(sectionRows, m.section)!.id
+      const ing = r.ingredientId ? catalog.get(r.ingredientId) : undefined
+      const item = ing
+        ? { ingredientId: ing.id, name: ing.name }
+        : itemOfName(catalog, r.manual ?? '')
+      // Moved to where it would go anyway: nothing to remember.
+      const home = assignedSection(assignments, item) ?? fallback
+      await db
+        .update(s.shoppingList)
+        .set({ sectionId: to === home ? null : to })
+        .where(eq(s.shoppingList.id, r.id))
+    }
   }
   for (const c of input.check ?? [])
     await db
@@ -401,7 +451,7 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
   if (input.uncheckAll)
     await db
       .update(s.shoppingList)
-      .set({ checked: false })
+      .set({ checked: false, sectionId: null })
       .where(
         and(eq(s.shoppingList.householdId, actor.householdId), isNull(s.shoppingList.deletedAt)),
       )

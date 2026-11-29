@@ -112,7 +112,7 @@ export function UseSoonScreen() {
   return (
     <Screen
       title="Use soon"
-      back={{ label: NAV.shopping.label, href: NAV.shopping.href }}
+      back={{ label: NAV.more.label, href: NAV.more.href }}
       subtitle="Things to use up before they go bad, soonest first. Suggestions favor dishes that use them, and planned meals hold what they need."
     >
       {expired.length ? (

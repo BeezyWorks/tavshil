@@ -512,13 +512,14 @@ export interface ShoppingLine {
   staple: boolean
   /** With a meal filter, when other meals need it too: the amount across every meal, e.g. `2.5 kg`. */
   total?: string
-  /** Where it is bought: its own store, else the default. Absent when the household has no stores. */
-  storeId?: Id
-  /** The store was picked for this item (not just the default). */
-  storeAssigned?: boolean
+  /** The section it shows in: moved there this trip, else its own, else the default. Absent: no section. */
+  sectionId?: Id
+  /** The item has a section of its own (a rule), not just the default. */
+  sectionAssigned?: boolean
+  /** Moved to `sectionId` for this trip only; the item's own section is unchanged. */
+  sectionOnce?: boolean
 }
 
-/** A place the household shops. Optional; with none the shopping list is one list. */
 /** One Apple Reminders item sent to the shopping list (the Siri bridge). */
 export interface ReminderImportItem {
   fingerprint: string
@@ -536,11 +537,14 @@ export interface ReminderImportResult {
   lines: ShoppingLine[]
 }
 
-export interface Store {
+/** A section of the shopping list: a store (Costco) or an aisle (Produce). Optional, as is a default. */
+export interface Section {
   id: Id
   name: string
-  /** The store items with no store of their own are bought at. Exactly one when there are stores. */
+  /** Where items with no section of their own go. At most one; with none they go in no section. */
   isDefault: boolean
+  /** The items remembered for this section, lower case and sorted ("carrots", "london broil"). */
+  items: string[]
 }
 
 export interface PrepTask {

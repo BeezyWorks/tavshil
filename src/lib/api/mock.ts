@@ -62,7 +62,7 @@ import type {
   RecipeSummary,
   RecipeVersion,
   ShoppingLine,
-  Store,
+  Section,
   Suggestion,
   SuggestionResult,
 } from './types'
@@ -76,9 +76,11 @@ let meals: Meal[] = buildMeals()
 let pantry: PantryRow[] = buildPantry()
 let collections: Collection[] = [...DEFAULT_COLLECTIONS]
 const shop = { checked: new Set<string>(), order: [] as string[], custom: [] as ShoppingLine[] }
-/** Stores and where each item is bought (by lower-case name; the mock has no ingredient ids). */
-let stores: Store[] = []
-const storeOf = new Map<string, Id>()
+/** Sections and where each item is bought (by lower-case name; the mock has no ingredient ids). */
+let sections: Omit<Section, 'items'>[] = []
+const sectionOf = new Map<string, Id>()
+/** Lines moved to another section for this trip only, by line id. */
+const movedTo = new Map<Id, Id>()
 const prepDone = new Set<string>()
 let seq = 100
 
@@ -565,21 +567,31 @@ function shoppingLines(mealIds?: Id[]): ShoppingLine[] {
     const i = shop.order.indexOf(id)
     return i < 0 ? 1e6 : i
   }
-  const fallback = stores.find((s) => s.isDefault)?.id
+  const fallback = sections.find((s) => s.isDefault)?.id
   return withCustom
     .map((l, i) => ({ l, i }))
     .sort((a, b) => rank(a.l.id) - rank(b.l.id) || a.i - b.i)
     .map((x) => {
-      const own = storeOf.get(x.l.name.trim().toLowerCase())
-      return { ...x.l, storeId: own ?? fallback, storeAssigned: own ? true : undefined }
+      const own = sectionOf.get(x.l.name.trim().toLowerCase())
+      const once = movedTo.get(x.l.id)
+      return {
+        ...x.l,
+        sectionId: once ?? own ?? fallback,
+        sectionAssigned: own ? true : undefined,
+        sectionOnce: once ? true : undefined,
+      }
     })
 }
 
-/** Keeps exactly one default and returns a copy. */
-function settleStores(): Store[] {
-  if (stores.length && !stores.some((s) => s.isDefault))
-    stores[0] = { ...stores[0], isDefault: true }
-  return stores.map((s) => ({ ...s }))
+/** The sections with the items remembered for each. */
+function settleSections(): Section[] {
+  return sections.map((s) => ({
+    ...s,
+    items: [...sectionOf]
+      .filter(([, v]) => v === s.id)
+      .map(([k]) => k)
+      .sort(),
+  }))
 }
 
 // ---- Cooking schedule ----
@@ -1228,13 +1240,27 @@ export const mockApi: TavshilApi = {
     shop.custom = shop.custom.filter((l) => l.id !== id)
     return delay(shoppingLines())
   },
-  setShoppingStore: async (id, storeId) => {
+  setShoppingSection: async (id, sectionId) => {
     const line = shoppingLines().find((l) => l.id === id)
     if (line) {
-      if (storeId) storeOf.set(line.name.trim().toLowerCase(), storeId)
-      else storeOf.delete(line.name.trim().toLowerCase())
+      if (sectionId) sectionOf.set(line.name.trim().toLowerCase(), sectionId)
+      else sectionOf.delete(line.name.trim().toLowerCase())
+      movedTo.delete(id)
     }
     return delay(shoppingLines())
+  },
+  moveShoppingLine: async (id, sectionId) => {
+    const line = shoppingLines().find((l) => l.id === id)
+    const home =
+      (line && sectionOf.get(line.name.trim().toLowerCase())) ??
+      sections.find((s) => s.isDefault)?.id
+    if (!sectionId || sectionId === home) movedTo.delete(id)
+    else movedTo.set(id, sectionId)
+    return delay(shoppingLines())
+  },
+  forgetSectionItem: async (name) => {
+    sectionOf.delete(name.trim().toLowerCase())
+    return delay(settleSections())
   },
   importReminders: async (items) => {
     const before = shoppingLines().length
@@ -1250,35 +1276,36 @@ export const mockApi: TavshilApi = {
       lines,
     })
   },
-  getStores: () => delay(settleStores()),
-  addStore: async (name) => {
-    stores.push({ id: nextId('store'), name: name.trim(), isDefault: stores.length === 0 })
-    return delay(settleStores())
+  getSections: () => delay(settleSections()),
+  addSection: async (name) => {
+    sections.push({ id: nextId('section'), name: name.trim(), isDefault: false })
+    return delay(settleSections())
   },
-  renameStore: async (id, name) => {
-    stores = stores.map((s) => (s.id === id ? { ...s, name: name.trim() } : s))
-    return delay(settleStores())
+  renameSection: async (id, name) => {
+    sections = sections.map((s) => (s.id === id ? { ...s, name: name.trim() } : s))
+    return delay(settleSections())
   },
-  reorderStores: async (ids) => {
+  reorderSections: async (ids) => {
     const at = new Map(ids.map((id, i) => [id, i]))
-    stores = [...stores].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
-    return delay(settleStores())
+    sections = [...sections].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
+    return delay(settleSections())
   },
-  setDefaultStore: async (id) => {
-    stores = stores.map((s) => ({ ...s, isDefault: s.id === id }))
-    return delay(settleStores())
+  setDefaultSection: async (id, on) => {
+    sections = sections.map((s) => ({ ...s, isDefault: on ? s.id === id : false }))
+    return delay(settleSections())
   },
-  deleteStore: async (id) => {
-    stores = stores.filter((s) => s.id !== id)
-    for (const [k, v] of storeOf) if (v === id) storeOf.delete(k)
-    return delay(settleStores())
+  deleteSection: async (id) => {
+    sections = sections.filter((s) => s.id !== id)
+    for (const [k, v] of sectionOf) if (v === id) sectionOf.delete(k)
+    for (const [k, v] of movedTo) if (v === id) movedTo.delete(k)
+    return delay(settleSections())
   },
-  addShoppingLine: async (name, storeId) => {
+  addShoppingLine: async (name, sectionId) => {
     const dup = shoppingLines().some(
       (l) => !l.checked && l.name.toLowerCase() === name.trim().toLowerCase(),
     )
     if (dup) return delay(shoppingLines())
-    if (storeId) storeOf.set(name.trim().toLowerCase(), storeId)
+    if (sectionId) sectionOf.set(name.trim().toLowerCase(), sectionId)
     shop.custom.push({
       id: nextId('sl-custom'),
       name,

@@ -164,6 +164,8 @@ async function retireHousehold(db: Db, householdId: string, now: number) {
       mine(s.pantryItems, inArray(s.pantryItems.householdId, part)),
       mine(s.equipment, inArray(s.equipment.householdId, part)),
       mine(s.shoppingList, inArray(s.shoppingList.householdId, part)),
+      mine(s.sectionItems, inArray(s.sectionItems.householdId, part)),
+      mine(s.sections, inArray(s.sections.householdId, part)),
       mine(s.dimensions, inArray(s.dimensions.householdId, part)),
       mine(s.ingredients, inArray(s.ingredients.householdId, part)),
     ] as const)

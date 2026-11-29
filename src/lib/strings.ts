@@ -40,11 +40,21 @@ export const NAV = {
 
 /** The web gear menu and the More screen. */
 export const NAV_MENU = {
-  title: 'Settings, kitchen and about',
+  title: 'Settings, kitchen, use soon and about',
   people: {
     href: '/people',
     label: 'People',
     subtitle: 'Your household, guests and what each can eat',
+  },
+  useSoon: {
+    href: '/use-soon',
+    label: 'Use soon',
+    subtitle: 'What to use up before it goes bad',
+  },
+  shopping: {
+    href: '/shopping-settings',
+    label: 'Shopping settings',
+    subtitle: 'Sections and adding items from Siri',
   },
   kitchen: {
     href: '/kitchen',
@@ -80,32 +90,43 @@ export const PREP = {
 /** The Shopping screen. */
 export const SHOP = {
   title: 'Shopping',
-  useSoon: 'Use soon',
+  settings: 'Shopping settings',
+  settingsSubtitle: 'Sections and adding items from Siri.',
   empty:
     'Nothing to buy yet. Add dishes to a meal and its ingredients appear here, or add your own.',
   nothing: 'Nothing to buy for this pick.',
   pantry: 'Probably in the pantry',
+  later: 'Later',
   cart: 'In the cart',
   add: 'Add something',
   all: 'All',
-  stores: 'Stores',
-  setUpStores: 'Set up stores',
-  setUpHint: 'Buy carrots at Costco and milk at Trader Joe’s? Sort your list by store.',
-  storeTitle: 'Where do you buy it?',
-  storeDefault: 'Default',
-  storeNone: 'Default store',
-  storeAdd: 'Add a store',
-  storePlaceholder: 'e.g. Costco',
-  storeRename: 'Rename',
-  storeMakeDefault: 'Make default',
-  storeDelete: 'Delete',
-  storeDeleteNote: 'Its items go back to the default store.',
-  storeHelp:
-    'Items with no store of their own are bought at the default store. Pick a store on any item and it is remembered.',
-  storeEmpty: 'Nothing to buy at this store.',
-  moveUp: 'Move up',
-  moveDown: 'Move down',
-  done: 'Done',
+  sections: 'Sections',
+  sectionsHint: 'Sort your list by store (Costco, Trader Joe’s) or by aisle (Produce, Dairy).',
+  sectionsDrag: 'Drag to set the order.',
+  sectionNew: 'New section',
+  sectionTitle: 'Section',
+  sectionDefault: 'Default',
+  sectionDefaultHint: 'Items without a section go here.',
+  sectionNoDefault: 'Clear default',
+  sectionAdd: 'Add a section',
+  sectionPlaceholder: 'e.g. Costco or Produce',
+  sectionRename: 'Rename',
+  sectionMakeDefault: 'Make default',
+  sectionDelete: 'Delete',
+  sectionDeleteNote: 'Its items lose their section.',
+  sectionDrag: 'Drag to reorder',
+  sectionItems: 'Always here',
+  sectionForget: 'Forget',
+  sectionEmpty: 'Drag items here',
+  sectionThisTrip: 'This trip',
+  emptyPick: 'Nothing to buy in these sections.',
+  always: (item: string, section: string) => `Always get ${item} at ${section}?`,
+  justThisTime: 'Just this time',
+  alwaysYes: 'Always',
+  forgetAsk: (item: string, section: string) => `Stop putting ${item} in ${section}?`,
+  forgetYes: 'Stop',
+  cancel: 'Cancel',
+  save: 'Save',
 } as const
 
 /** The Plan page and the dinner flow. */
@@ -144,12 +165,6 @@ export const PLAN = {
   noRecipe: 'No recipe',
   hostAMeal: 'Host a meal…',
 } as const
-
-export const USE_SOON_LINK = {
-  label: 'Use soon',
-  subtitle: 'What to use up before it goes bad',
-  href: '/use-soon',
-}
 
 export const REMINDERS = {
   title: 'Prep reminders',
@@ -264,27 +279,19 @@ export const INVITES = {
 /** Add items to the shopping list by Siri (iOS only): Siri writes to a Reminders list, Tavshil moves them over. */
 export const SIRI = {
   title: 'Add items from Siri',
-  hint: 'Say “Hey Siri, add carrots to my shopping list”. On this phone only.',
-  explain:
-    'Siri saves what you say to a Reminders list. Tavshil moves each new item from the list you pick onto your shopping list. It never touches your other lists. You can turn this off any time.',
-  tips: [
-    'Say “Hey Siri, add carrots to my shopping list”.',
-    'To share with someone in your household, share that Reminders list with them in the Reminders app. Either phone can move the items over.',
-    'Avoid having two Reminders lists with the same name.',
-  ],
+  hint: 'Say “Hey Siri, add carrots to my shopping list.” This phone only.',
+  explain: 'Siri saves to a Reminders list; Tavshil moves new items from it onto your list.',
+  share: 'To let your household add too, share the Reminders list with them.',
   turnOn: 'Turn on',
   turnOff: 'Turn off',
-  cancel: 'Not now',
-  denied:
-    'Tavshil can’t read Reminders. Turn on Reminders for Tavshil in your phone’s Settings, then try again.',
-  list: 'Which Reminders list',
-  listHint: 'Items on this list move to your shopping list.',
-  pickList: 'Pick a list',
-  noLists: 'No Reminders lists found. Create one in the Reminders app, for example “Shopping”.',
+  denied: 'Tavshil can’t read Reminders. Allow it in your phone’s Settings, then try again.',
+  list: 'Reminders list',
+  noLists: 'No Reminders lists found. Create one in Reminders, e.g. “Shopping”.',
   needList: 'Pick the list Siri saves to.',
   after: 'After importing',
-  afterDelete: 'Delete it from Reminders',
-  afterKeep: 'Keep it in Reminders',
-  afterKeepHint: 'It’s marked done in Reminders when you check it off in Tavshil.',
+  afterDelete: 'Delete from Reminders',
+  afterKeep: 'Keep in Reminders',
+  afterKeepHint: 'Checked off here, marked done there.',
   shoppingLink: 'Add items from Siri',
+  settingsHint: 'Say it to Siri and it lands on your shopping list.',
 } as const

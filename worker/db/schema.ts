@@ -714,6 +714,11 @@ export const shoppingList = sqliteTable(
     checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
     note: text('note'),
     manual: text('manual'),
+    /**
+     * Bought in this section this time only (dragged there on the list); the item's remembered section is untouched.
+     * Cleared when the line is needed again (re-added or everything unchecked).
+     */
+    sectionId: text('section_id').references((): AnySQLiteColumn => sections.id),
   },
   (t) => [
     index('shopping_household_idx').on(t.householdId, t.position),
@@ -722,11 +727,12 @@ export const shoppingList = sqliteTable(
 )
 
 /**
- * A place the household shops (Schnucks, Costco). Optional: with none, the shopping list is one list. At most one live
- * store is the default (kept by the service); items with no assignment fall to it.
+ * A section of the shopping list: a store (Costco, Trader Joe's) or an aisle (Produce, Dairy), as the household likes.
+ * Optional: with none, the shopping list is one list. At
+ * most one live section is the default; items with no assignment go to it, or to no section when there is none.
  */
-export const stores = sqliteTable(
-  'stores',
+export const sections = sqliteTable(
+  'sections',
   {
     ...base(),
     householdId: text('household_id')
@@ -736,31 +742,31 @@ export const stores = sqliteTable(
     position: integer('position').notNull().default(0),
     isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
   },
-  (t) => [index('stores_household_idx').on(t.householdId, t.position)],
+  (t) => [index('sections_household_idx').on(t.householdId, t.position)],
 )
 
 /**
- * Which store an item is bought at, remembered per item rather than per line, so carrots stay at Costco whether they
+ * Which section an item is bought at, remembered per item rather than per line, so carrots stay at Costco whether they
  * come from a planned recipe or were typed in. Keyed by catalog ingredient when there is one, and always by the
  * normalized name (`nameKey`) so a typed line with no ingredient still matches.
  */
-export const storeItems = sqliteTable(
-  'store_items',
+export const sectionItems = sqliteTable(
+  'section_items',
   {
     ...base(),
     householdId: text('household_id')
       .notNull()
       .references(() => households.id),
-    storeId: text('store_id')
+    sectionId: text('section_id')
       .notNull()
-      .references(() => stores.id),
+      .references(() => sections.id),
     ingredientId: text('ingredient_id').references(() => ingredients.id),
     nameKey: text('name_key').notNull(),
   },
   (t) => [
-    index('store_items_household_idx').on(t.householdId, t.nameKey),
-    index('store_items_store_idx').on(t.storeId),
-    index('store_items_ingredient_idx').on(t.ingredientId),
+    index('section_items_household_idx').on(t.householdId, t.nameKey),
+    index('section_items_section_idx').on(t.sectionId),
+    index('section_items_ingredient_idx').on(t.ingredientId),
   ],
 )
 

@@ -51,7 +51,7 @@ import type {
   ShoppingLine,
   ReminderImportItem,
   ReminderImportResult,
-  Store,
+  Section,
   SuggestionResult,
   VersionEdit,
 } from './types'
@@ -196,20 +196,25 @@ export interface TavshilApi {
   setShoppingChecked(lineId: Id, checked: boolean): Promise<ShoppingLine[]>
   /** The full order of the lines as shown. */
   setShoppingOrder(lineIds: Id[]): Promise<ShoppingLine[]>
-  /** `storeId`: where it is bought (remembered for the item). */
-  addShoppingLine(name: string, storeId?: Id): Promise<ShoppingLine[]>
-  /** Remember where an item is bought (null: back to the default store). Applies to the item, not the line. */
-  setShoppingStore(lineId: Id, storeId: Id | null): Promise<ShoppingLine[]>
+  /** `sectionId`: where it is bought (remembered for the item). */
+  addShoppingLine(name: string, sectionId?: Id): Promise<ShoppingLine[]>
+  /** Remember the item's section from now on (null: forget it). Applies to the item, and undoes a move of the line. */
+  setShoppingSection(lineId: Id, sectionId: Id | null): Promise<ShoppingLine[]>
+  /** Put this line in another section for this trip only (null: back where it belongs). */
+  moveShoppingLine(lineId: Id, sectionId: Id | null): Promise<ShoppingLine[]>
+  /** Forget a remembered item ("carrots") so it has no section of its own. */
+  forgetSectionItem(name: string): Promise<Section[]>
   /** The Siri bridge (iOS): move Reminders items onto the list. Idempotent per fingerprint. */
   importReminders(items: ReminderImportItem[]): Promise<ReminderImportResult>
-  getStores(): Promise<Store[]>
-  addStore(name: string): Promise<Store[]>
-  renameStore(id: Id, name: string): Promise<Store[]>
-  /** The stores in this order. */
-  reorderStores(ids: Id[]): Promise<Store[]>
-  setDefaultStore(id: Id): Promise<Store[]>
-  /** Its items go back to the default store. */
-  deleteStore(id: Id): Promise<Store[]>
+  getSections(): Promise<Section[]>
+  addSection(name: string): Promise<Section[]>
+  renameSection(id: Id, name: string): Promise<Section[]>
+  /** The sections in this order. */
+  reorderSections(ids: Id[]): Promise<Section[]>
+  /** Make this section the default, or (`on` false) leave the household with none. */
+  setDefaultSection(id: Id, on: boolean): Promise<Section[]>
+  /** Its items go to the default section, if any. */
+  deleteSection(id: Id): Promise<Section[]>
   removeShoppingLine(lineId: Id): Promise<ShoppingLine[]>
   getPrepSchedule(): Promise<PrepDay[]>
   /** Tick prep tasks off (or back on) by their id (the task's stable key). */

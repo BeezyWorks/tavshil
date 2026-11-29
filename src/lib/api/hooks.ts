@@ -154,8 +154,9 @@ export const useShopping = (mealIds?: Id[]) => {
     queryFn: () => api.getShoppingList(ids.length ? ids : undefined),
   })
 }
-/** The household's stores, in order. Empty until it sets some up. */
-export const useStores = () => useQuery({ queryKey: ['stores'], queryFn: () => api.getStores() })
+/** The household's sections, in order. Empty until it sets some up. */
+export const useSections = () =>
+  useQuery({ queryKey: ['sections'], queryFn: () => api.getSections() })
 export const usePrep = () => useQuery({ queryKey: ['prep'], queryFn: () => api.getPrepSchedule() })
 export const useKitchen = () => useQuery({ queryKey: ['kitchen'], queryFn: () => api.getKitchen() })
 export const usePantry = () => useQuery({ queryKey: ['pantry'], queryFn: () => api.getPantry() })
@@ -226,8 +227,8 @@ export const stale = {
   ],
   collections: [['collections']],
   shopping: [['shopping']],
-  /** Store changes move which lines show where. */
-  stores: [['stores'], ['shopping']],
+  /** Section changes move which lines show where. */
+  sections: [['sections'], ['shopping']],
   /** Done marks only change the prep list (and the next-task line the tabs show). */
   prep: [['prep']],
   pantry: [['pantry'], ['shopping'], ['suggestions']],

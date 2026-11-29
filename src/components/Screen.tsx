@@ -20,6 +20,8 @@ interface Props {
   actions?: React.ReactNode
   /** Folds the back link and heading away (e.g. while a search field has the page). */
   headHidden?: boolean
+  /** For a page that scrolls itself, e.g. to a section a link asked for. */
+  scrollRef?: React.Ref<ScrollView>
   children: React.ReactNode
 }
 
@@ -32,6 +34,7 @@ export function Screen({
   top,
   actions,
   headHidden,
+  scrollRef,
   children,
 }: Props) {
   const { wide } = useLayout()
@@ -59,6 +62,7 @@ export function Screen({
   )
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={{
         paddingHorizontal: gutter,

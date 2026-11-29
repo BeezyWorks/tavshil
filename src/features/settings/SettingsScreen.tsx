@@ -20,9 +20,9 @@ import type { CreatedApiKey } from '@/lib/api/types'
 import { MCP_URL, OPENAPI_URL, REST_URL } from '@/lib/config'
 import { previewAlarm, stopAlarm } from '@/features/cook/alarm'
 import { canNotify } from '@/features/cook/notifications'
-import { INVITES, REMINDERS } from '@/lib/strings'
+import { INVITES, REMINDERS, SIRI } from '@/lib/strings'
 import { expiresIn } from '@/lib/invites'
-import { SiriCard } from '@/features/siri/SiriCard'
+import { reminders } from '@/features/siri/reminders'
 import { ALARM_SOUNDS } from '@/features/cook/sounds'
 import { ALARM_SOUND_IDS, setUnits, useAlarmSound, useKeepAwakePref } from '@/lib/prefs'
 import { colors, radius, space } from '@/theme/tokens'
@@ -68,7 +68,16 @@ export function SettingsScreen() {
           />
         </Card>
       ) : null}
-      <SiriCard />
+      {reminders.supported ? (
+        <Card>
+          <ListRow
+            title={SIRI.title}
+            subtitle={SIRI.settingsHint}
+            href="/shopping-settings?focus=siri"
+            last
+          />
+        </Card>
+      ) : null}
       <ConnectCard />
       <KeysCard />
       <AccountCard />

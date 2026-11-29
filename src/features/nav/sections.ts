@@ -23,13 +23,24 @@ export function peopleIsATab(wide: boolean): boolean {
   return Platform.OS === 'ios' ? Platform.isPad : wide
 }
 
+/** Whether the top nav's gear menu is on screen (wide web and Android); iOS uses native tabs. */
+export function hasTopGear(wide: boolean): boolean {
+  return Platform.OS !== 'ios' && wide
+}
+
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 
 /** Which section a path belongs to, for highlighting the nav. */
 export function sectionOf(path: string, wide: boolean): Section {
-  if (under(path, '/shopping') || under(path, '/use-soon')) return 'shopping'
+  if (under(path, '/shopping') || under(path, '/shopping-settings')) return 'shopping'
   if (under(path, '/recipes')) return 'recipes'
   if (under(path, '/people')) return wide ? 'people' : 'more'
-  if (under(path, '/more') || under(path, '/kitchen') || under(path, '/settings')) return 'more'
+  if (
+    under(path, '/more') ||
+    under(path, '/kitchen') ||
+    under(path, '/settings') ||
+    under(path, '/use-soon')
+  )
+    return 'more'
   return 'plan'
 }

@@ -70,24 +70,17 @@ export function SiriCard() {
   return (
     <Card>
       <SectionHeader title={SIRI.title} hint={SIRI.hint} />
+      {denied ? <Text color={colors.danger}>{SIRI.denied}</Text> : null}
       {!settings.enabled ? (
         <>
-          <Text>{SIRI.explain}</Text>
-          {SIRI.tips.map((t) => (
-            <Text key={t} variant="small">
-              {t}
-            </Text>
-          ))}
-          {denied ? <Text color={colors.danger}>{SIRI.denied}</Text> : null}
+          <Text variant="small">{SIRI.explain}</Text>
           <View style={styles.row}>
             <Button label={SIRI.turnOn} loading={busy} onPress={turnOn} />
           </View>
         </>
       ) : (
         <>
-          {denied ? <Text color={colors.danger}>{SIRI.denied}</Text> : null}
           <Text variant="bodyStrong">{SIRI.list}</Text>
-          <Text variant="small">{SIRI.listHint}</Text>
           {lists && lists.length === 0 && !denied ? (
             <Text variant="small">{SIRI.noLists}</Text>
           ) : null}
@@ -112,11 +105,7 @@ export function SiriCard() {
             onChange={(mode: SiriMode) => setSiriSettings({ mode })}
           />
           {settings.mode === 'keep' ? <Text variant="small">{SIRI.afterKeepHint}</Text> : null}
-          {SIRI.tips.map((t) => (
-            <Text key={t} variant="small">
-              {t}
-            </Text>
-          ))}
+          <Text variant="small">{SIRI.share}</Text>
           <View style={styles.row}>
             <Button label={SIRI.turnOff} variant="secondary" onPress={turnOff} />
           </View>

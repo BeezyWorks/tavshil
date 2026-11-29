@@ -455,9 +455,13 @@ export const publicSearchInput = z.object({
   offset: int.optional(),
 })
 
-// ---- Shopping and stores ----
+// ---- Shopping and sections ----
 
-export const storeRef = z.string().min(1).max(100).describe('A store id or name')
+export const sectionRef = z
+  .string()
+  .min(1)
+  .max(100)
+  .describe('A section (a store or an aisle) by id or name')
 export const shoppingUpdateInput = z.object({
   check: z.array(z.object({ key: z.string(), checked: z.boolean() })).optional(),
   order: z.array(z.string()).optional(),
@@ -468,10 +472,10 @@ export const shoppingUpdateInput = z.object({
         z.object({
           text: z.string(),
           note: z.string().optional(),
-          store: storeRef
+          section: sectionRef
             .nullable()
             .optional()
-            .describe('Where you buy it; remembered for the item'),
+            .describe('Its section; remembered for the item from now on'),
         }),
       ]),
     )
@@ -481,7 +485,19 @@ export const shoppingUpdateInput = z.object({
       z.object({
         key: z.string().optional().describe('A line key from the shopping list'),
         name: z.string().optional().describe('…or the item’s name'),
-        store: storeRef.nullable().describe('The store, or null to send it back to the default'),
+        section: sectionRef
+          .nullable()
+          .describe('The section from now on, or null to forget it (the default section, if any)'),
+      }),
+    )
+    .optional(),
+  move: z
+    .array(
+      z.object({
+        key: z.string().describe('A line key from the shopping list'),
+        section: sectionRef
+          .nullable()
+          .describe('The section for this trip only, or null to put it back where it belongs'),
       }),
     )
     .optional(),

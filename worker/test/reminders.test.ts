@@ -35,12 +35,12 @@ const find = (list: any, re: RegExp) => list.lines.find((l: any) => re.test(l.na
 const statusOf = (r: any, fp: string) => r.results.find((x: any) => x.fingerprint === fp).status
 
 describe('reminders import (Siri bridge)', () => {
-  it('adds lines, matches catalog ingredients and picks up remembered stores', async () => {
+  it('adds lines, matches catalog ingredients and picks up remembered sections', async () => {
     const who = 'rem-add'
     await withCarrots(who)
-    await api(who, 'POST', '/stores', { name: 'Costco' }, 201)
-    await api(who, 'POST', '/stores', { name: 'Schnucks' }, 201)
-    await api(who, 'PATCH', '/shopping', { addManual: [{ text: 'carrots', store: 'Costco' }] })
+    await api(who, 'POST', '/sections', { name: 'Costco' }, 201)
+    await api(who, 'POST', '/sections', { name: 'Schnucks' }, 201)
+    await api(who, 'PATCH', '/shopping', { addManual: [{ text: 'carrots', section: 'Costco' }] })
     await api(who, 'PATCH', '/shopping', {
       check: [{ key: find(await api(who, 'GET', '/shopping'), /carrot/i).key, checked: true }],
     })
@@ -53,9 +53,9 @@ describe('reminders import (Siri bridge)', () => {
     const carrots = find(r, /carrot/i)
     expect(carrots.key).toMatch(/^ing:/)
     expect(carrots.checked).toBe(false) // wanted again
-    expect(carrots.storeId).toBeTruthy()
-    const stores = (await api(who, 'GET', '/stores')).stores
-    expect(carrots.storeId).toBe(stores.find((s: any) => s.name === 'Costco').id)
+    expect(carrots.sectionId).toBeTruthy()
+    const sections = (await api(who, 'GET', '/sections')).sections
+    expect(carrots.sectionId).toBe(sections.find((s: any) => s.name === 'Costco').id)
     expect(find(r, /candles/i).key).toMatch(/^manual:/)
   })
 

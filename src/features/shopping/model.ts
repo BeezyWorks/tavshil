@@ -1,4 +1,4 @@
-import type { ISODate, ShoppingLine, Store } from '@/lib/api/types'
+import type { ISODate, ShoppingLine, Section } from '@/lib/api/types'
 import { addDays, dayNum, weekdayEnglish } from '@/lib/dates'
 
 /** A meal with something left to buy, for the filter chips. */
@@ -165,34 +165,88 @@ export function moveBefore(ids: string[], id: string, targetId: string): string[
   return out
 }
 
-// ---- Stores ----
+// ---- Sections ----
 
-/** Lines still to buy, per store id (by each line's effective store). */
-export function storeCounts(lines: ShoppingLine[]): Map<string, number> {
+/** Lines still to buy, per section id (by each line's effective section). */
+export function sectionCounts(lines: ShoppingLine[]): Map<string, number> {
   const out = new Map<string, number>()
   for (const l of lines)
-    if (!l.checked && l.storeId) out.set(l.storeId, (out.get(l.storeId) ?? 0) + 1)
+    if (!l.checked && l.sectionId) out.set(l.sectionId, (out.get(l.sectionId) ?? 0) + 1)
   return out
 }
 
-/** Only the lines bought at `storeId`; null (All) keeps everything. Default-store lines include unassigned ones. */
-export const linesForStore = (lines: ShoppingLine[], storeId: string | null): ShoppingLine[] =>
-  storeId ? lines.filter((l) => l.storeId === storeId) : lines
+/** Only the lines in the picked sections; none picked keeps everything. */
+export const linesForSections = (lines: ShoppingLine[], picked: string[]): ShoppingLine[] =>
+  picked.length ? lines.filter((l) => !!l.sectionId && picked.includes(l.sectionId)) : lines
 
-/** A remembered store pick that still exists; otherwise All (null). */
-export const validStore = (picked: string | null, stores: Store[]): string | null =>
-  picked && stores.some((s) => s.id === picked) ? picked : null
+/** Remembered section picks that still exist. */
+export const validSections = (picked: string[], sections: Section[]): string[] =>
+  picked.filter((id) => sections.some((s) => s.id === id))
 
-/** Swap a store with its neighbour (`dir` -1 up, +1 down); the ids in their new order. */
-export function moveStore(ids: string[], id: string, dir: -1 | 1): string[] {
-  const i = ids.indexOf(id)
-  const j = i + dir
-  if (i < 0 || j < 0 || j >= ids.length) return ids
-  const out = [...ids]
-  ;[out[i], out[j]] = [out[j], out[i]]
-  return out
+/** The name of the section a line is in, for its label; undefined with none. */
+export const sectionName = (line: ShoppingLine, sections: Section[]): string | undefined =>
+  sections.find((s) => s.id === line.sectionId)?.name
+
+/** One section's heading and its lines (possibly none, so there is somewhere to drop). */
+export interface SectionGroup {
+  section: Section
+  lines: ShoppingLine[]
 }
 
-/** The name of the store a line is bought at, for its label; undefined with no stores. */
-export const storeName = (line: ShoppingLine, stores: Store[]): string | undefined =>
-  stores.find((s) => s.id === line.storeId)?.name
+export interface SectionView {
+  /** Lines in no section (no default set): flat, above the headings. */
+  loose: ShoppingLine[]
+  /** The sections shown, in order. */
+  groups: SectionGroup[]
+  /** Needed more than a week out; folded. */
+  later: ShoppingLine[]
+  /** Staples, folded into one row. */
+  pantry: ShoppingLine[]
+  /** Ticked off. */
+  cart: ShoppingLine[]
+}
+
+/**
+ * The list split by section: what to get where, for the whole week at once. `picked` narrows it to
+ * those sections (none: all of them, plus the lines in no section). Order within a section is the
+ * list's own order.
+ */
+export function buildSectionView(
+  lines: ShoppingLine[],
+  sections: Section[],
+  picked: string[],
+  today: ISODate | undefined,
+): SectionView {
+  const shown = linesForSections(lines, picked)
+  const cart = shown.filter((l) => l.checked)
+  const open = shown.filter((l) => !l.checked)
+  const pantry = open.filter((l) => l.staple && !l.custom)
+  const horizon = today ? addDays(today, LATER_AFTER_DAYS) : undefined
+  const later = open.filter(
+    (l) => !pantry.includes(l) && !!horizon && !!l.buyBy && l.buyBy > horizon,
+  )
+  const now = open.filter((l) => !pantry.includes(l) && !later.includes(l))
+  const live = new Set(sections.map((s) => s.id))
+  return {
+    loose: picked.length ? [] : now.filter((l) => !l.sectionId || !live.has(l.sectionId)),
+    groups: sections
+      .filter((s) => !picked.length || picked.includes(s.id))
+      .map((section) => ({ section, lines: now.filter((l) => l.sectionId === section.id) })),
+    later,
+    pantry,
+    cart,
+  }
+}
+
+/** When it is needed by, for its tag: "Today", "Thu 19"; nothing for a line not tied to a day. */
+export function dueText(line: ShoppingLine, today: ISODate | undefined): string | undefined {
+  if (!line.buyBy) return undefined
+  return today && line.buyBy <= today ? 'Today' : dayShort(line.buyBy)
+}
+
+/**
+ * Whether moving a line to another section should ask "always?": only when it had no section of its
+ * own (it sat in the default or in no section), and it is going into a section.
+ */
+export const asksAlways = (line: ShoppingLine, to: string | null): boolean =>
+  !!to && !line.sectionAssigned && !line.sectionOnce

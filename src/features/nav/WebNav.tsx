@@ -36,9 +36,15 @@ function Brand() {
   )
 }
 
-const MENU = [NAV_MENU.settings, NAV_MENU.kitchen, NAV_MENU.about]
+const MENU = [
+  NAV_MENU.settings,
+  NAV_MENU.shopping,
+  NAV_MENU.useSoon,
+  NAV_MENU.kitchen,
+  NAV_MENU.about,
+]
 
-/** The gear at the right of the top nav: Settings, Kitchen, About and support. */
+/** The gear at the right of the top nav: Settings, Shopping settings, Use soon, Kitchen, About. */
 function GearMenu() {
   const router = useRouter()
   const [open, setOpen] = useState(false)

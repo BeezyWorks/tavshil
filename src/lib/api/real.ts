@@ -44,7 +44,7 @@ import type {
   PrepDay,
   Reaction,
   ReminderImportResult,
-  Store,
+  Section,
   VersionEdit,
   TagCount,
 } from './types'
@@ -147,12 +147,15 @@ const patchShopping = async (body: object) =>
     (await http.patch<{ lines: Parameters<typeof adaptShopping>[0] }>('/shopping', body)).lines,
   )
 
-const getStores = async (): Promise<Store[]> =>
-  (await http.get<{ stores: (Store & { position: number })[] }>('/stores')).stores.map((s) => ({
-    id: s.id,
-    name: s.name,
-    isDefault: s.isDefault,
-  }))
+const getSections = async (): Promise<Section[]> =>
+  (await http.get<{ sections: (Section & { position: number })[] }>('/sections')).sections.map(
+    (s) => ({
+      id: s.id,
+      name: s.name,
+      isDefault: s.isDefault,
+      items: s.items ?? [],
+    }),
+  )
 
 const TAG_TYPE_OUT = {
   allergen: 'allergen',
@@ -646,35 +649,40 @@ export const realApi: TavshilApi = {
 
   setShoppingChecked: (key, checked) => patchShopping({ check: [{ key, checked }] }),
   setShoppingOrder: (order) => patchShopping({ order }),
-  addShoppingLine: (name, storeId) =>
-    patchShopping({ addManual: [storeId ? { text: name, store: storeId } : name] }),
-  setShoppingStore: (key, storeId) => patchShopping({ assign: [{ key, store: storeId }] }),
+  addShoppingLine: (name, sectionId) =>
+    patchShopping({ addManual: [sectionId ? { text: name, section: sectionId } : name] }),
+  setShoppingSection: (key, sectionId) => patchShopping({ assign: [{ key, section: sectionId }] }),
+  moveShoppingLine: (key, sectionId) => patchShopping({ move: [{ key, section: sectionId }] }),
+  forgetSectionItem: async (name) => {
+    await http.patch('/shopping', { assign: [{ name, section: null }] })
+    return getSections()
+  },
   importReminders: async (items) => {
     const r = await http.post<
       Omit<ReminderImportResult, 'lines'> & { lines: Parameters<typeof adaptShopping>[0] }
     >('/shopping/reminders', { items })
     return { ...r, lines: adaptShopping(r.lines) }
   },
-  getStores: getStores,
-  addStore: async (name) => {
-    await http.post('/stores', { name })
-    return getStores()
+  getSections: getSections,
+  addSection: async (name) => {
+    await http.post('/sections', { name })
+    return getSections()
   },
-  renameStore: async (id, name) => {
-    await http.patch(`/stores/${id}`, { name })
-    return getStores()
+  renameSection: async (id, name) => {
+    await http.patch(`/sections/${id}`, { name })
+    return getSections()
   },
-  reorderStores: async (ids) => {
-    await http.post('/stores/order', { order: ids })
-    return getStores()
+  reorderSections: async (ids) => {
+    await http.post('/sections/order', { order: ids })
+    return getSections()
   },
-  setDefaultStore: async (id) => {
-    await http.patch(`/stores/${id}`, { default: true })
-    return getStores()
+  setDefaultSection: async (id, on) => {
+    await http.patch(`/sections/${id}`, { default: on })
+    return getSections()
   },
-  deleteStore: async (id) => {
-    await http.delete(`/stores/${id}`)
-    return getStores()
+  deleteSection: async (id) => {
+    await http.delete(`/sections/${id}`)
+    return getSections()
   },
   removeShoppingLine: (key) => patchShopping({ removeKeys: [key] }),
 
