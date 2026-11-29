@@ -32,7 +32,11 @@ export const reminders: RemindersBridge = {
   },
 
   async read(listId, withCompleted) {
-    const list = await Calendar.ExpoCalendar.get(listId)
+    // Not `ExpoCalendar.get(id)`: it demands calendar (events) access even for a Reminders list, and Tavshil asks
+    // for Reminders only. Listing the Reminders lists needs just Reminders access.
+    const all = await Calendar.getCalendars(Calendar.EntityTypes.REMINDER)
+    const list = all.find((c) => c.id === listId)
+    if (!list) throw new Error('The chosen Reminders list is gone.')
     const open = await list.listReminders(null, null, Calendar.ReminderStatus.INCOMPLETE)
     const done = withCompleted
       ? await list.listReminders(
