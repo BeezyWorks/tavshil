@@ -18,6 +18,9 @@
 #   --interactive   let EAS prompt (Apple login, capability sync). Needed the first time, to create
 #                   the App Store Connect record; afterwards put its id in eas.json as
 #                   submit.production.ios.ascAppId so submits run unattended.
+#
+# Signing changes (a new capability such as Associated Domains) need Apple access: put an Admin App Store
+# Connect API key in ~/.appstoreconnect/eas.env (see below) and they run without an Apple ID password.
 set -euo pipefail
 
 PROFILE="production"
@@ -52,6 +55,19 @@ die() { echo "error: $*" >&2; exit 1; }
 if [[ -z "${EXPO_APPLE_TEAM_ID:-}" ]]; then
   EXPO_APPLE_TEAM_ID="$(grep -oE '"appleTeamId": *"[A-Z0-9]{10}"' "$REPO/eas.json" | head -1 | grep -oE '[A-Z0-9]{10}' || true)"
   [[ -n "$EXPO_APPLE_TEAM_ID" ]] && export EXPO_APPLE_TEAM_ID
+fi
+
+# An App Store Connect API key (Admin) lets EAS sync capabilities and make provisioning profiles without an
+# Apple ID password. It stays outside the repo: ~/.appstoreconnect/eas.env sets EXPO_ASC_API_KEY_PATH,
+# EXPO_ASC_KEY_ID and EXPO_ASC_ISSUER_ID. Variables already in the environment win.
+ASC_ENV="${TAVSHIL_ASC_ENV:-$HOME/.appstoreconnect/eas.env}"
+if [[ -z "${EXPO_ASC_KEY_ID:-}" && -f "$ASC_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$ASC_ENV"
+  set +a
+  [[ -f "${EXPO_ASC_API_KEY_PATH:-}" ]] || die "EXPO_ASC_API_KEY_PATH in $ASC_ENV does not point to a .p8 file"
+  echo "==> using App Store Connect API key ${EXPO_ASC_KEY_ID:-?} from $ASC_ENV"
 fi
 
 # --- preflight -------------------------------------------------------------
