@@ -1,6 +1,6 @@
 /**
  * Apple Watch complications (WidgetKit, watchOS 10+): accessoryCircular / Rectangular / Inline / Corner, also in the
- * Smart Stack. They read what the Watch app last saved in the Watch app group and refresh from the API with the key in
+ * Smart Stack. They read what the Watch app last saved in the shared keychain group and refresh from the API with the key in
  * the shared Watch keychain. See docs/apple-devices.md.
  */
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
@@ -16,7 +16,6 @@ module.exports = (config) => ({
     $widgetBackground: { light: '#151816', dark: '#151816' },
   },
   entitlements: {
-    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil'],
     'keychain-access-groups': ['$(AppIdentifierPrefix)com.beezyworks.tavshil.watch.shared'],
   },
 })

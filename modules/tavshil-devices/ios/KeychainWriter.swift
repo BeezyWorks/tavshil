@@ -23,6 +23,19 @@ enum KeychainWriter {
     return false
   }
 
+  /// Forgets the widget's cached list, pending ticks and up next: every item of `SharedDefaults`'s service
+  /// (`tavshil.cache` in `targets/_shared/Cache.swift`).
+  static func clearCache() {
+    for group in groups {
+      var q: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "tavshil.cache",
+      ]
+      if let group { q[kSecAttrAccessGroup as String] = group }
+      SecItemDelete(q as CFDictionary)
+    }
+  }
+
   private static func query(_ group: String?) -> [String: Any] {
     var q: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,

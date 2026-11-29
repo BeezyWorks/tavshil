@@ -20,8 +20,6 @@ module.exports = (config) => ({
     $widgetBackground: { light: '#F7F4ED', dark: '#151816' },
   },
   entitlements: {
-    // The cached list and pending ticks; the same group as the app and the expo-widgets extension.
-    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil'],
     // The device API key, shared with the app. Written by modules/tavshil-devices.
     'keychain-access-groups': ['$(AppIdentifierPrefix)com.beezyworks.tavshil.shared'],
   },

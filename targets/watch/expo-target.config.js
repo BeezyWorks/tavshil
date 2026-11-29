@@ -17,8 +17,6 @@ module.exports = (config) => ({
     $accent: { light: '#7FC29E', dark: '#7FC29E' },
   },
   entitlements: {
-    // The cached list and up next that the complications read.
-    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil'],
     // The device API key, shared with the complications (the Watch has its own keychain).
     'keychain-access-groups': ['$(AppIdentifierPrefix)com.beezyworks.tavshil.watch.shared'],
     // No time-sensitive entitlement: Apple's API can't enable it on a bundle id, so EAS can't make the profile with

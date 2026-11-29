@@ -5,7 +5,6 @@ import WidgetKit
 public class TavshilDevicesModule: Module {
   /// The WidgetKit kind of `targets/shopping-widget`.
   private static let shoppingKind = "TavshilShopping"
-  private static let appGroup = "group.com.beezyworks.tavshil"
 
   public func definition() -> ModuleDefinition {
     Name("TavshilDevices")
@@ -30,11 +29,7 @@ public class TavshilDevicesModule: Module {
     /// Credentials JSON into the shared keychain (null removes them and forgets the widget's cached list), then reload.
     Function("setCredentials") { (json: String?) -> Bool in
       let ok = KeychainWriter.write(json)
-      if json == nil, let defaults = UserDefaults(suiteName: Self.appGroup) {
-        for key in ["tavshil.shopping.cache", "tavshil.shopping.pending", "tavshil.shopping.touchedAt"] {
-          defaults.removeObject(forKey: key)
-        }
-      }
+      if json == nil { KeychainWriter.clearCache() }
       WidgetCenter.shared.reloadTimelines(ofKind: Self.shoppingKind)
       return ok
     }

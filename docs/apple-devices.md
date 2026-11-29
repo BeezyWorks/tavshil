@@ -40,8 +40,8 @@ the server computes lists and meals, the phone owns cook timers (they are not on
 
 ## Watch storage
 
-- App group `group.com.beezyworks.tavshil` (Watch app + complications): the last shopping list, pending ticks and
-  the last "up next" (`SharedDefaults`, `ShoppingCache`, `UpNextCache` in `targets/_shared/Cache.swift`).
+- Keychain items (service `tavshil.cache`, in the same shared access group as the credentials; Watch app +
+  complications on the Watch, app + shopping widget on iOS): the last shopping list, pending ticks and the last "up next" (`SharedDefaults`, `ShoppingCache`, `UpNextCache` in `targets/_shared/Cache.swift`).
 - The Watch app writes them after every refresh and calls `WidgetCenter.shared.reloadAllTimelines()`. The
   complications' timeline provider also calls the API itself (8 s timeout) and falls back to the cache; it reloads every
   30 minutes.

@@ -75,8 +75,8 @@ enum CredentialStore {
   }
 
   /// The access groups to try, shared one first; `nil` is the app's default group (an unsigned simulator build has no
-  /// entitlements, so the shared group is refused there).
-  private static var groups: [String?] {
+  /// entitlements, so the shared group is refused there). Also used by `SharedDefaults` for the caches.
+  static var groups: [String?] {
     if let g = sharedGroup { return [g, nil] }
     return [nil]
   }
