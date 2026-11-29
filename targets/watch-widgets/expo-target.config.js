@@ -16,7 +16,7 @@ module.exports = (config) => ({
     $widgetBackground: { light: '#151816', dark: '#151816' },
   },
   entitlements: {
-    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil.watch'],
+    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil'],
     'keychain-access-groups': ['$(AppIdentifierPrefix)com.beezyworks.tavshil.watch.shared'],
   },
 })

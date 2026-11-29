@@ -1,14 +1,11 @@
 import Foundation
 
-/// Where native screens keep what they last saw, so a widget draws at once and offline. The app group on iOS
-/// (`group.com.beezyworks.tavshil`, shared by the app and the shopping widget); on the Watch its own group
-/// (`group.com.beezyworks.tavshil.watch`, shared by the Watch app and its complications).
+/// Where native screens keep what they last saw, so a widget draws at once and offline. One app group,
+/// `group.com.beezyworks.tavshil`, on both devices: on iOS the app and the shopping widget share it, on the Watch the
+/// Watch app and its complications (each device has its own container, so nothing crosses over). A single
+/// registered group lets EAS make every profile with the App Store Connect API key.
 enum SharedDefaults {
-  #if os(watchOS)
-    static let suite = "group.com.beezyworks.tavshil.watch"
-  #else
-    static let suite = "group.com.beezyworks.tavshil"
-  #endif
+  static let suite = "group.com.beezyworks.tavshil"
   static var store: UserDefaults { UserDefaults(suiteName: suite) ?? .standard }
 }
 

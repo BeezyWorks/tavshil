@@ -18,7 +18,7 @@ module.exports = (config) => ({
   },
   entitlements: {
     // The cached list and up next that the complications read.
-    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil.watch'],
+    'com.apple.security.application-groups': ['group.com.beezyworks.tavshil'],
     // The device API key, shared with the complications (the Watch has its own keychain).
     'keychain-access-groups': ['$(AppIdentifierPrefix)com.beezyworks.tavshil.watch.shared'],
     'com.apple.developer.usernotifications.time-sensitive': true,

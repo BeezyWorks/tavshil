@@ -18,9 +18,10 @@ Adding a target: a folder with `expo-target.config.js` (`type: 'watch'` / `'watc
   target of the same type as "the one to update", which breaks next to the `ExpoWidgetsTarget` that `expo-widgets` makes.
   The patch matches by product name only.
 - The Watch app is embedded in the iOS app (`Tavshil.app/Watch/TavshilWatch.app`); its complications are embedded in the
-  Watch app (`PlugIns/`). The Watch app has its own app group (`group.com.beezyworks.tavshil.watch`) and keychain group
-  (`...watch.shared`) shared with the complications. Both need the `_shared` files; `SharedDefaults`, `Credentials`
-  and `WatchTheme` switch on `os(watchOS)`.
+  Watch app (`PlugIns/`). The Watch app and its complications use the phone's app group (`group.com.beezyworks.tavshil`; each device has
+  its own container) and their own keychain group (`...watch.shared`). Don't add a new app group: EAS can't register
+  one with the App Store Connect API key. Both need the `_shared` files; `Credentials` and `WatchTheme` switch on
+  `os(watchOS)`.
 - The target's `entitlements` are written to `ios/.targets/<name>/` at prebuild. The phone shares the keychain item with
   the widget through `keychain-access-groups`; the Watch has its own keychain, so no group there (`CredentialStore`
   skips the access group on watchOS).
