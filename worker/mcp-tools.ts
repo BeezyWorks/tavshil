@@ -16,6 +16,7 @@ import * as recipes from './services/recipes'
 import * as sharing from './services/sharing'
 import * as shopping from './services/shopping'
 import * as sections from './services/sections'
+import * as upnext from './services/upnext'
 
 export interface ToolCtx {
   db: Db
@@ -129,6 +130,18 @@ export const TOOLS: Tool[] = [
     run: async (c, a) => {
       const w = await hosting.getWeek(c.db, c.actor, a)
       return ok(`Week of ${w.from}.`, w)
+    },
+  }),
+  tool({
+    name: 'get_up_next',
+    title: 'Get what is cooking next',
+    description:
+      'The next meal the household cooks (what is for dinner, what to cook next): its main dish, date and time, when prep starts that day and how many people, or none if nothing is planned in the next two weeks. Meals where you are guests are not included.',
+    readOnly: true,
+    input: empty,
+    run: async (c) => {
+      const u = await upnext.getUpNext(c.db, c.actor)
+      return ok(u.meal ? `Up next: ${u.meal.label}.` : 'Nothing to cook next.', u)
     },
   }),
   tool({

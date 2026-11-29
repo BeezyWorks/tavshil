@@ -14,6 +14,7 @@ const EXPECTED = [
   'suggest_menu',
   'mark_prep_done',
   'get_menu',
+  'get_up_next',
   'get_prep_schedule',
   'search_recipes',
   'get_recipe',
