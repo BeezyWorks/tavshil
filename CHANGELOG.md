@@ -1,3 +1,15 @@
+# [3.8.0](https://github.com/BeezyWorks/tavshil/compare/v3.7.3...v3.8.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **watch:** a home screen with pushed pages, so every screen has a back button ([07b52b6](https://github.com/BeezyWorks/tavshil/commit/07b52b64f57c9b97fb571af1d373e1f0fe4014c9))
+
+
+### Features
+
+* **app:** show the last Siri sync's outcome in the Siri card ([7c4c9ce](https://github.com/BeezyWorks/tavshil/commit/7c4c9ce1253c9a4560556296344af41accc0b756))
+
 ## [3.7.3](https://github.com/BeezyWorks/tavshil/compare/v3.7.2...v3.7.3) (2026-11-29)
 
 
