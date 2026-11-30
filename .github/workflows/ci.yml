@@ -28,6 +28,9 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.published.outputs.published }}
+      version: ${{ steps.published.outputs.version }}
     # One release at a time, so two quick pushes never race on tags, notes and the release commit.
     concurrency:
       group: release
@@ -46,6 +49,8 @@ jobs:
           node-version: 24
       # The changelog and git plugins are not bundled with semantic-release. GitHub sometimes rejects the notes
       # ref push with a bare "failed"; retry, since a re-run just finds the tag and exits cleanly.
+      - id: before
+        run: echo "tag=$(git describe --tags --abbrev=0 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
       - run: |
           for attempt in 1 2 3; do
             npx --yes -p semantic-release@24 -p @semantic-release/changelog@6 -p @semantic-release/git@10 semantic-release && exit 0
@@ -60,3 +65,65 @@ jobs:
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --verify-tag --generate-notes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The ship-mobile job below only runs when this push cut a new release.
+      - id: published
+        run: |
+          tag=$(git describe --tags --abbrev=0)
+          if [ "$tag" != "${{ steps.before.outputs.tag }}" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The ship pipeline (scripts/build-local.sh) runs on the maintainer's Mac, so
+  # EAS cloud build credits aren't spent. The runner joins the tailnet as an
+  # ephemeral tag:ci node and drives the Mac over SSH. If the Mac is offline
+  # this job fails; re-run it (or `pnpm ship` by hand) once it's back.
+  ship-mobile:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    # id-token lets the job prove its identity to Tailscale (OIDC), so there is
+    # no stored Tailscale secret.
+    permissions:
+      id-token: write
+    concurrency:
+      group: ship-mobile
+      cancel-in-progress: false
+    steps:
+      - name: Join the tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Trust the Mac's SSH key
+        env:
+          SHIP_SSH_KEY: ${{ secrets.SHIP_SSH_KEY }}
+          SHIP_HOST: ${{ vars.SHIP_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SHIP_SSH_KEY" > ~/.ssh/ship
+          chmod 600 ~/.ssh/ship
+          # The tailnet is already authenticated and encrypted end to end.
+          ssh-keyscan -T 20 "$SHIP_HOST" >> ~/.ssh/known_hosts
+
+      # Script goes over stdin so the Expo token never lands in a process list.
+      # The build runs as a launchd job in the Mac's GUI session (an SSH session
+      # can't reach the keychain, so watchOS codesign fails with
+      # errSecInternalComponent) and logs to ~/Library/Logs; this step follows
+      # the log and returns the build's exit code.
+      - name: Build and submit on the Mac
+        env:
+          SHIP_HOST: ${{ vars.SHIP_HOST }}
+          SHIP_USER: ${{ vars.SHIP_USER }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          ssh -i ~/.ssh/ship -o IdentitiesOnly=yes -o ServerAliveInterval=30 \
+            "$SHIP_USER@$SHIP_HOST" 'zsh -l -s' <<REMOTE
+          export EXPO_TOKEN='$EXPO_TOKEN'
+          cd ~/Projects/tavshil
+          exec scripts/ship-gui.sh v$VERSION
+          REMOTE
