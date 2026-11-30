@@ -1,7 +1,7 @@
 import { useRouter, type Href } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
@@ -17,6 +17,7 @@ import {
   useLayout,
 } from '@/components'
 import { Icon } from '@/components/Icon'
+import { Sheet } from '@/components/Sheet'
 import { hasTopGear } from '@/features/nav/sections'
 import { reminders } from '@/features/siri/reminders'
 import { useSiriSettings } from '@/features/siri/settings'
@@ -179,19 +180,49 @@ export function ShoppingScreen() {
       ),
     fromResult: (lines) => lines,
   })
-  const del = useOptimisticMutation({
-    fn: (id: string) => api.removeShoppingLine(id),
-    key: ['shopping'],
-    apply: (old: ShoppingLine[], id) => old.filter((l) => l.id !== id),
-    fromResult: (lines) => lines,
-  })
   const addSection = useApiMutation((n: string) => api.addSection(n), stale.sections)
-  const tick = (id: string, checked: boolean) => {
+  const commitTick = (id: string, checked: boolean) => {
     // The picked view is cached under its own key; tick it too so it answers at once.
     qc.setQueriesData<ShoppingLine[]>({ queryKey: ['shopping'] }, (old) =>
       old?.map((l) => (l.id === id ? { ...l, checked } : l)),
     )
     check.mutate({ id, checked })
+  }
+  // A line just ticked stays put, showing its checkmark, for a beat before it goes; then an undo bar.
+  const [leaving, setLeaving] = useState<string[]>([])
+  const [undo, setUndo] = useState<{ id: string; name: string } | null>(null)
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => {
+    const t = timers.current
+    return () => {
+      t.forEach(clearTimeout)
+      clearTimeout(undoTimer.current)
+    }
+  }, [])
+  const tick = (id: string, checked: boolean) => {
+    const pending = timers.current.get(id)
+    if (pending) {
+      // Unticked before it left: it never went.
+      clearTimeout(pending)
+      timers.current.delete(id)
+      setLeaving((l) => l.filter((x) => x !== id))
+      return
+    }
+    if (!checked || (data ?? []).find((l) => l.id === id)?.checked) return commitTick(id, checked)
+    setLeaving((l) => [...l, id])
+    timers.current.set(
+      id,
+      setTimeout(() => {
+        timers.current.delete(id)
+        commitTick(id, true)
+        setLeaving((l) => l.filter((x) => x !== id))
+        const name = (data ?? []).find((l) => l.id === id)?.name ?? ''
+        setUndo({ id, name })
+        clearTimeout(undoTimer.current)
+        undoTimer.current = setTimeout(() => setUndo(null), 4000)
+      }, 700),
+    )
   }
   /** Drop `id` where `target` is in the whole list; the groups are views of that one order. */
   const moveOver = (id: string, target: string) => {
@@ -218,6 +249,12 @@ export function ShoppingScreen() {
     move.mutate({ id: line.id, sectionId: to })
     setAsk(asksAlways(line, to) ? { lineId: line.id, kind: 'always', sectionId: to } : null)
   }
+  // Ignoring the question keeps the move for this trip; it does not wait around.
+  useEffect(() => {
+    if (!ask) return
+    const t = setTimeout(() => setAsk(null), 5000)
+    return () => clearTimeout(t)
+  }, [ask])
   const asked = ask ? (data ?? []).find((l) => l.id === ask.lineId) : undefined
   const answer = (yes: boolean) => {
     if (yes && ask)
@@ -255,11 +292,10 @@ export function ShoppingScreen() {
   const left = shown.length
   const cartCount = bySection ? sview.cart.length : view.cart.length
   const rowProps = (l: ShoppingLine): RowProps => ({
-    line: l,
+    line: leaving.includes(l.id) ? { ...l, checked: true } : l,
     picked,
     due: bySection ? dueText(l, today) : undefined,
     onCheck: (c: boolean) => tick(l.id, c),
-    onRemove: l.custom ? () => del.mutate(l.id) : undefined,
     section: bySection ? sectionName(l, sections) : undefined,
     sections,
     noneOption: bySection && !defaultSection,
@@ -422,6 +458,17 @@ export function ShoppingScreen() {
           </View>
         )}
       </Screen>
+      {undo && !ask ? (
+        <UndoBar
+          text={SHOP.bought(undo.name)}
+          action={SHOP.undo}
+          onUndo={() => {
+            clearTimeout(undoTimer.current)
+            commitTick(undo.id, false)
+            setUndo(null)
+          }}
+        />
+      ) : null}
       {ask && asked ? (
         <AskBar
           text={(ask.kind === 'always' ? SHOP.always : SHOP.forgetAsk)(
@@ -462,6 +509,22 @@ function AskBar({
         <View style={styles.askButtons}>
           <Button label={no} variant="ghost" small onPress={() => onAnswer(false)} />
           <Button label={yes} small onPress={() => onAnswer(true)} />
+        </View>
+      </View>
+    </View>
+  )
+}
+
+/** After a line is ticked off: "Milk bought · Undo", pinned like the question bar. */
+function UndoBar({ text, action, onUndo }: { text: string; action: string; onUndo: () => void }) {
+  const insets = useSafeAreaInsets()
+  const bottom = (Platform.OS === 'ios' ? insets.bottom + 56 : 0) + space.lg
+  return (
+    <View style={[styles.askWrap, { bottom }]} pointerEvents="box-none">
+      <View style={styles.ask} accessibilityLiveRegion="polite" accessibilityRole="alert">
+        <Text style={styles.askText}>{text}</Text>
+        <View style={styles.askButtons}>
+          <Button label={action} variant="ghost" small onPress={onUndo} />
         </View>
       </View>
     </View>
@@ -544,7 +607,6 @@ interface RowProps {
   /** "Today", "Thu 19": shown when the list is by section, not by day. */
   due?: string
   onCheck: (c: boolean) => void
-  onRemove?: () => void
   /** The section it is in; absent when it is in none or the household has no sections. */
   section?: string
   sections: Section[]
@@ -553,6 +615,17 @@ interface RowProps {
   /** Put it in another section (this trip); absent with no sections. */
   onChoose?: (sectionId: string | null) => void
 }
+
+/** How far a row steps aside (up or down one row) while `held` is dragged from `from` to `to`. */
+function shiftFor(index: number, held: { from: number; to: number; h: number } | null): number {
+  if (!held || index === held.from) return 0
+  if (held.from < held.to && index > held.from && index <= held.to) return -held.h
+  if (held.from > held.to && index >= held.to && index < held.from) return held.h
+  return 0
+}
+
+/** The row being dragged in a list: where it started, where it would land, how tall. */
+type Held = { from: number; to: number; h: number } | null
 
 /** One white group of lines; the handle on each moves it within the group. */
 function Lines({
@@ -566,6 +639,7 @@ function Lines({
   rowProps: (l: ShoppingLine) => RowProps
   onMove: (id: string, target: string) => void
 }) {
+  const [held, setHeld] = useState<Held>(null)
   return (
     <View style={styles.group}>
       {lines.map((l, i) => (
@@ -573,6 +647,11 @@ function Lines({
           key={l.id}
           {...rowProps(l)}
           last={i === lines.length - 1}
+          shift={shiftFor(i, held)}
+          snap={held === null}
+          onDrag={(dy, h) =>
+            setHeld(dy === null ? null : { from: i, to: dropIndex(i, lines.length, dy, h), h })
+          }
           onDrop={
             reorder
               ? (dy, h) => {
@@ -612,6 +691,9 @@ function SectionedLines({
   // the one above it) reports no new layout.
   const blocks = useRef(new Map<string, View | null>())
   const rows = useRef(new Map<string, View | null>())
+  // The section a line is held in: lifted above the others and unclipped, so the line can leave it.
+  const [lifted, setLifted] = useState<string | null>(null)
+  const [held, setHeld] = useState<Held>(null)
   const parts: { key: string; section: string | null; lines: ShoppingLine[] }[] = [
     ...(loose.length ? [{ key: 'loose', section: null, lines: loose }] : []),
     ...groups.map((g) => ({ key: g.section.id, section: g.section.id, lines: g.lines })),
@@ -644,7 +726,7 @@ function SectionedLines({
         return (
           <View
             key={p.key}
-            style={styles.section}
+            style={[styles.section, lifted === p.key && styles.lifted]}
             ref={(v) => {
               blocks.current.set(p.key, v)
             }}
@@ -654,7 +736,13 @@ function SectionedLines({
                 {`${s.name} · ${counts.get(s.id) ?? 0}`}
               </Text>
             ) : null}
-            <View style={[styles.group, !p.lines.length && styles.dropZone]}>
+            <View
+              style={[
+                styles.group,
+                !p.lines.length && styles.dropZone,
+                lifted === p.key && styles.groupOpen,
+              ]}
+            >
               {p.lines.length ? (
                 p.lines.map((l, i) => (
                   <View
@@ -665,7 +753,19 @@ function SectionedLines({
                   >
                     <Line
                       {...rowProps(l)}
+                      // Under its section's heading the tag would only repeat it; the handle still opens the picker.
+                      section={s ? undefined : rowProps(l).section}
                       last={i === p.lines.length - 1}
+                      shift={lifted === p.key ? shiftFor(i, held) : 0}
+                      snap={held === null}
+                      onDrag={(dy, h) => {
+                        setLifted((k) => (dy !== null ? p.key : k === p.key ? null : k))
+                        setHeld(
+                          dy === null
+                            ? null
+                            : { from: i, to: dropIndex(i, p.lines.length, dy, h), h },
+                        )
+                      }}
                       onDrop={reorder ? (_dy, _h, y) => void drop(l, p.key, y) : undefined}
                     />
                   </View>
@@ -690,7 +790,9 @@ function Line({
   last,
   onCheck,
   onDrop,
-  onRemove,
+  onDrag,
+  shift = 0,
+  snap = false,
   section,
   sections,
   noneOption,
@@ -698,26 +800,59 @@ function Line({
 }: RowProps & {
   last: boolean
   onDrop?: (dy: number, height: number, pageY: number) => void
+  /** Told how far the row is held from its place, and null when put down. */
+  onDrag?: (dy: number | null, height: number) => void
+  /** How far to step aside for a row being dragged past. */
+  shift?: number
+  /** Nothing is held: put the row in place at once, as the list may be re-sorted under it. */
+  snap?: boolean
 }) {
-  const drag = useDragRow(onDrop)
   const [choosing, setChoosing] = useState(false)
+  const openedAt = useRef(0)
+  const openPicker = () => {
+    if (Date.now() - openedAt.current < 400) return
+    openedAt.current = Date.now()
+    setChoosing(true)
+  }
+  const drag = useDragRow(onDrop, onChoose && Platform.OS !== 'web' ? openPicker : undefined)
   const dragging = drag.dy !== null
+  useEffect(() => {
+    onDrag?.(drag.dy, drag.height)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drag.dy === null ? null : Math.round((drag.dy ?? 0) / Math.max(1, drag.height / 2))])
+  useEffect(() => () => onDrag?.(null, 0), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const slide = useRef(new Animated.Value(0)).current
+  useEffect(() => {
+    if (snap) {
+      slide.setValue(shift)
+      return
+    }
+    Animated.timing(slide, {
+      toValue: shift,
+      duration: 160,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start()
+  }, [shift, snap, slide])
   const why = forWhat(line, picked)
   const amount = amountText(line)
   const choose = (id: string | null) => {
+    // The tap that opened the sheet can land on a row under it as it appears.
+    if (Date.now() - openedAt.current < 400) return
     setChoosing(false)
     onChoose?.(id)
   }
   return (
-    <View
+    <Animated.View
       style={[
         styles.row,
         !last && styles.sep,
-        dragging && {
-          transform: [{ translateY: drag.dy ?? 0 }],
-          zIndex: 10,
-          backgroundColor: colors.subtle,
-        },
+        dragging
+          ? {
+              transform: [{ translateY: drag.dy ?? 0 }],
+              zIndex: 10,
+              backgroundColor: colors.subtle,
+            }
+          : { transform: [{ translateY: slide }] },
       ]}
       onLayout={drag.onLayout}
     >
@@ -741,11 +876,14 @@ function Line({
           ) : null}
           {line.have ? <Text variant="small">{`You have ${line.have} to use up`}</Text> : null}
           {line.note ? <Badge label={line.note} tone="info" style={styles.note} /> : null}
-          {onChoose && !choosing ? (
+          {onChoose && section ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${SHOP.sectionTitle} for ${line.name}: ${section ?? 'none'}`}
-              onPress={() => setChoosing(true)}
+              onPress={() => {
+                openedAt.current = Date.now()
+                setChoosing(true)
+              }}
               hitSlop={8}
               style={styles.tag}
             >
@@ -754,48 +892,56 @@ function Line({
                 color={line.sectionAssigned || line.sectionOnce ? colors.accent : colors.muted}
                 style={line.sectionAssigned || line.sectionOnce ? styles.tagOn : undefined}
               >
-                {section ? section : `${SHOP.sectionTitle} …`}
+                {section}
                 {line.sectionOnce ? `  ·  ${SHOP.sectionThisTrip}` : ''}
               </Text>
             </Pressable>
           ) : null}
-          {onChoose && choosing ? (
-            <View style={styles.choose} accessibilityRole="radiogroup">
-              {sections.map((s) => (
-                <Pill
-                  key={s.id}
-                  label={s.name}
-                  selected={line.sectionId === s.id}
-                  onPress={() => choose(s.id)}
-                />
-              ))}
-              {noneOption ? (
-                <Pill label="None" selected={!line.sectionId} onPress={() => choose(null)} />
-              ) : null}
-            </View>
-          ) : null}
         </View>
-        {onRemove ? (
-          <Button
-            label="Remove"
-            accessibilityLabel={`Remove ${line.name}`}
-            variant="ghost"
-            small
-            onPress={onRemove}
-          />
-        ) : null}
-        {onDrop ? (
+        {onDrop || onChoose ? (
           <View
             {...drag.handlers}
+            // On the web a plain click opens the picker even if the drag handler never reports a tap.
+            {...(Platform.OS === 'web' && onChoose ? ({ onClick: openPicker } as object) : {})}
             accessibilityRole="button"
-            accessibilityLabel={`Drag to reorder ${line.name}`}
+            accessibilityLabel={
+              onChoose
+                ? `Move ${line.name}: drag, or tap for sections`
+                : `Drag to reorder ${line.name}`
+            }
             style={styles.handle}
           >
             <Icon name="grip" size={18} color={colors.muted} />
           </View>
         ) : null}
       </View>
-    </View>
+      {onChoose && choosing ? (
+        <Sheet title={SHOP.moveTo} subtitle={line.name} onClose={() => setChoosing(false)}>
+          <View accessibilityRole="radiogroup" style={styles.moveList}>
+            {[
+              ...sections.map((s) => ({ id: s.id as string | null, name: s.name })),
+              ...(noneOption ? [{ id: null, name: SHOP.noSection }] : []),
+            ].map((o) => {
+              const on = (line.sectionId ?? null) === o.id
+              return (
+                <Pressable
+                  key={o.id ?? 'none'}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => choose(o.id)}
+                  style={[styles.moveRow, on && styles.moveRowOn]}
+                >
+                  <Text style={styles.flex} color={on ? colors.accent : colors.ink}>
+                    {o.name}
+                  </Text>
+                  {on ? <Text color={colors.accent}>{'✓'}</Text> : null}
+                </Pressable>
+              )
+            })}
+          </View>
+        </Sheet>
+      ) : null}
+    </Animated.View>
   )
 }
 
@@ -827,6 +973,8 @@ const styles = StyleSheet.create({
   section: { gap: space.sm },
   heading: { paddingHorizontal: space.xs },
   group: { backgroundColor: colors.surface, borderRadius: radius.card, overflow: 'hidden' },
+  groupOpen: { overflow: 'visible' },
+  lifted: { zIndex: 10 },
   dropZone: {
     borderWidth: 1,
     borderStyle: 'dashed',
@@ -865,7 +1013,15 @@ const styles = StyleSheet.create({
   note: { marginTop: 2 },
   tag: { alignSelf: 'flex-start', paddingVertical: 2 },
   tagOn: { fontFamily: fonts.bodySemiBold },
-  choose: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingTop: space.xs },
+  moveList: { gap: space.xs },
+  moveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.card,
+  },
+  moveRowOn: { backgroundColor: colors.subtle },
   askWrap: { position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' },
   ask: {
     width: '100%',

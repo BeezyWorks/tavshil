@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router'
-import React, { useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -9,6 +9,22 @@ import { Collapsible } from './Collapsible'
 import { Icon } from './Icon'
 import { Text } from './Text'
 import { useLayout } from './useLayout'
+
+/**
+ * For a dragged row: stop the page scrolling under the finger while it is held, read how far the
+ * page has scrolled, and scroll it by hand (near the screen's edge) to reach far sections.
+ */
+interface DragScroll {
+  lock: (locked: boolean) => void
+  offset: () => number
+  scrollTo: (y: number) => void
+}
+const ScrollLock = createContext<DragScroll>({
+  lock: () => {},
+  offset: () => 0,
+  scrollTo: () => {},
+})
+export const useDragScroll = () => useContext(ScrollLock)
 
 interface Props {
   title?: string
@@ -45,6 +61,22 @@ export function Screen({
   // must not add the top inset again. Elsewhere the inset is padding.
   const ios = Platform.OS === 'ios'
   const keyboard = useKeyboardHeight()
+  const [locked, setLocked] = useState(false)
+  const inner = useRef<ScrollView>(null)
+  const y = useRef(0)
+  const dragScroll = useRef<DragScroll>({
+    lock: setLocked,
+    offset: () => y.current,
+    scrollTo: (to) => {
+      y.current = Math.max(0, to)
+      inner.current?.scrollTo({ y: y.current, animated: false })
+    },
+  }).current
+  const setRef = (v: ScrollView | null) => {
+    inner.current = v
+    if (typeof scrollRef === 'function') scrollRef(v)
+    else if (scrollRef) (scrollRef as React.MutableRefObject<ScrollView | null>).current = v
+  }
   // Inside a tab's stack, going back pops the screen; on the web the link goes where it says.
   const goBack = (href: string) =>
     ios && router.canGoBack() ? router.back() : router.push(href as Href)
@@ -61,44 +93,55 @@ export function Screen({
     </View>
   )
   return (
-    <ScrollView
-      ref={scrollRef}
-      style={styles.scroll}
-      contentContainerStyle={{
-        paddingHorizontal: gutter,
-        paddingTop: (wide ? space.xxl : space.xl) + (ios ? 0 : insets.top),
-        paddingBottom: space.huge * 1.5 + keyboard,
-      }}
-      keyboardShouldPersistTaps="handled"
-      // A drag puts the keyboard away to see the whole list.
-      keyboardDismissMode={ios ? 'interactive' : 'on-drag'}
-      contentInsetAdjustmentBehavior={ios ? 'automatic' : undefined}
-    >
-      <View style={styles.inner}>
-        {top}
-        {back ? (
-          <Pressable accessibilityRole="link" onPress={() => goBack(back.href)} style={styles.back}>
-            <View style={styles.backInner}>
-              <Icon name="back" size={16} color={colors.accent} />
-              <Text variant="small" color={colors.accent} style={styles.backText}>
-                {back.label}
-              </Text>
+    <ScrollLock.Provider value={dragScroll}>
+      <ScrollView
+        ref={setRef}
+        onScroll={(e) => {
+          y.current = e.nativeEvent.contentOffset.y
+        }}
+        scrollEventThrottle={16}
+        style={styles.scroll}
+        scrollEnabled={!locked}
+        contentContainerStyle={{
+          paddingHorizontal: gutter,
+          paddingTop: (wide ? space.xxl : space.xl) + (ios ? 0 : insets.top),
+          paddingBottom: space.huge * 1.5 + keyboard,
+        }}
+        keyboardShouldPersistTaps="handled"
+        // A drag puts the keyboard away to see the whole list.
+        keyboardDismissMode={ios ? 'interactive' : 'on-drag'}
+        contentInsetAdjustmentBehavior={ios ? 'automatic' : undefined}
+      >
+        <View style={styles.inner}>
+          {top}
+          {back ? (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => goBack(back.href)}
+              style={styles.back}
+            >
+              <View style={styles.backInner}>
+                <Icon name="back" size={16} color={colors.accent} />
+                <Text variant="small" color={colors.accent} style={styles.backText}>
+                  {back.label}
+                </Text>
+              </View>
+            </Pressable>
+          ) : null}
+          {title && headHidden !== undefined ? (
+            // The gap after the heading folds with it: it is padding inside, cancelled outside.
+            <View style={styles.foldOuter}>
+              <Collapsible open={!headHidden} duration={320}>
+                <View style={styles.foldInner}>{head(title)}</View>
+              </Collapsible>
             </View>
-          </Pressable>
-        ) : null}
-        {title && headHidden !== undefined ? (
-          // The gap after the heading folds with it: it is padding inside, cancelled outside.
-          <View style={styles.foldOuter}>
-            <Collapsible open={!headHidden} duration={320}>
-              <View style={styles.foldInner}>{head(title)}</View>
-            </Collapsible>
-          </View>
-        ) : title ? (
-          head(title)
-        ) : null}
-        {children}
-      </View>
-    </ScrollView>
+          ) : title ? (
+            head(title)
+          ) : null}
+          {children}
+        </View>
+      </ScrollView>
+    </ScrollLock.Provider>
   )
 }
 
