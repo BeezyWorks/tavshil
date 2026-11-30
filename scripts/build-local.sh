@@ -51,6 +51,18 @@ die() { echo "error: $*" >&2; exit 1; }
 # Only production builds are store-bound.
 [[ "$PROFILE" != "production" ]] && SUBMIT=0
 
+# App Store Connect API key (shared with EAS) for direct TestFlight uploads.
+if [[ -z "${EXPO_ASC_KEY_ID:-}" && -f "$HOME/.appstoreconnect/eas.env" ]]; then
+  set -a; . "$HOME/.appstoreconnect/eas.env"; set +a
+fi
+ASC_KEY_ID="${ASC_KEY_ID:-${EXPO_ASC_KEY_ID:-}}"
+ASC_ISSUER_ID="${ASC_ISSUER_ID:-${EXPO_ASC_ISSUER_ID:-}}"
+ASC_KEY_PATH="${ASC_KEY_PATH:-${EXPO_ASC_API_KEY_PATH:-}}"
+ANDROID_PACKAGE="$(node -p "require('$REPO/app.json').expo.android?.package || ''" 2>/dev/null || true)"
+# Optional Play service-account key for direct Android uploads (gitignored).
+[[ -f "$REPO/.submit.env" ]] && { set -a; . "$REPO/.submit.env"; set +a; }
+
+
 # EAS asks for the Apple Team ID on every iOS build; answer it from the environment or eas.json.
 if [[ -z "${EXPO_APPLE_TEAM_ID:-}" ]]; then
   EXPO_APPLE_TEAM_ID="$(grep -oE '"appleTeamId": *"[A-Z0-9]{10}"' "$REPO/eas.json" | head -1 | grep -oE '[A-Z0-9]{10}' || true)"
@@ -80,9 +92,33 @@ if [[ $SUBMIT -eq 1 && $INTERACTIVE -eq 0 ]] && ! grep -q '"ascAppId"' "$REPO/ea
   die "no ascAppId in eas.json: run 'pnpm ship --interactive' once to create the App Store Connect record, then add its id"
 fi
 
+# --- machine-wide lock -----------------------------------------------------
+# One build at a time on this Mac across every app that uses this script
+# (shared Xcode, CPU, caches). Others wait their turn; a lock left by a dead
+# process is taken over. Released on exit.
+LOCK="${SHIP_LOCK:-$HOME/.ship.lock}"
+HAVE_LOCK=0
+acquire_lock() {
+  local holder waited=0
+  while ! mkdir "$LOCK" 2>/dev/null; do
+    holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
+      echo "==> clearing stale build lock (pid $holder gone)"; rm -rf "$LOCK"; continue
+    fi
+    if (( waited % 300 == 0 )); then
+      echo "==> waiting for another build: $(cat "$LOCK/owner" 2>/dev/null || echo unknown)"
+    fi
+    sleep 15; waited=$((waited + 15))
+  done
+  HAVE_LOCK=1
+  echo $$ > "$LOCK/pid"
+  echo "$(basename "$REPO") ${REF:-latest}" > "$LOCK/owner"
+}
+
 # --- source tree -----------------------------------------------------------
 WORKTREE=""
 cleanup() {
+  [[ $HAVE_LOCK -eq 1 ]] && rm -rf "$LOCK"
   if [[ -n "$WORKTREE" && $KEEP -eq 0 ]]; then
     git -C "$REPO" worktree remove --force "$WORKTREE" 2>/dev/null || true
   fi
@@ -97,6 +133,8 @@ fi
 [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--ref must be a semver tag like v0.2.0 (got '$REF')"
 git -C "$REPO" rev-parse -q --verify "refs/tags/$REF" >/dev/null || die "tag $REF does not exist"
 SHA="$REF"
+
+acquire_lock
 WORKTREE="$(mktemp -d "${TMPDIR:-/tmp}/tavshil-build.XXXXXX")"
 echo "==> Building $REF in $WORKTREE"
 git -C "$REPO" worktree add --detach "$WORKTREE" "$SHA" >/dev/null
@@ -106,6 +144,42 @@ VERSION="$(node -p "require('$WORKTREE/package.json').version")"
 git -C "$WORKTREE" submodule update --init --recursive --quiet
 (cd "$WORKTREE" && pnpm install --frozen-lockfile)
 
+# --- submit ----------------------------------------------------------------
+# Direct uploads (no EAS submit) when credentials are present, else `eas submit`:
+#   iOS      ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH (from ~/.appstoreconnect/eas.env) -> xcrun altool
+#   Android  PLAY_JSON_KEY (service-account json, e.g. in .submit.env)                   -> fastlane supply
+submit_ios_direct() {
+  local ipa="$1" keydir="$HOME/.appstoreconnect/private_keys"
+  mkdir -p "$keydir"
+  [[ -f "$keydir/AuthKey_$ASC_KEY_ID.p8" ]] || cp "$ASC_KEY_PATH" "$keydir/AuthKey_$ASC_KEY_ID.p8"
+  xcrun altool --upload-app --type ios --file "$ipa" \
+    --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+}
+
+submit_android_direct() {
+  local aab="$1" track status
+  track="$(node -p "require('$SRC/eas.json').submit['$ANDROID_SUBMIT_PROFILE'].android.track || 'internal'")"
+  status="$(node -p "require('$SRC/eas.json').submit['$ANDROID_SUBMIT_PROFILE'].android.releaseStatus || 'completed'")"
+  fastlane supply --aab "$aab" --package_name "$ANDROID_PACKAGE" --track "$track" \
+    --release_status "$status" --json_key "$PLAY_JSON_KEY" --skip_upload_metadata \
+    --skip_upload_images --skip_upload_screenshots --skip_upload_changelogs
+}
+
+submit_artifact() {
+  local platform="$1" artifact="$2"
+  if [[ "$platform" == "ios" && -n "${ASC_KEY_ID:-}" && -n "${ASC_ISSUER_ID:-}" && -f "${ASC_KEY_PATH:-}" ]]; then
+    echo "==> [ios] uploading with altool"; submit_ios_direct "$artifact"; return
+  fi
+  if [[ "$platform" == "android" && -n "$ANDROID_PACKAGE" && -f "${PLAY_JSON_KEY:-}" ]]; then
+    echo "==> [android] uploading with fastlane supply"; submit_android_direct "$artifact"; return
+  fi
+  echo "==> [$platform] no direct-upload credentials, using eas submit"
+  local submit_profile="$PROFILE"
+  [[ "$platform" == "android" ]] && submit_profile="${ANDROID_SUBMIT_PROFILE:-$PROFILE}"
+  (cd "$SRC" && "${EAS[@]}" submit --platform "$platform" --profile "$submit_profile" \
+      --path "$artifact" $NI)
+}
+
 # --- build + submit --------------------------------------------------------
 NI="--non-interactive"
 [[ $INTERACTIVE -eq 1 ]] && NI=""
@@ -113,10 +187,11 @@ ARTIFACT="$OUT/tavshil-${SHA}-ios-$(date +%Y%m%d-%H%M%S).ipa"
 
 echo "==> building ($PROFILE)"
 (cd "$WORKTREE" && "${EAS[@]}" build --platform ios --profile "$PROFILE" --local $NI --output "$ARTIFACT")
+SRC="$WORKTREE"
 echo "==> artifact: $ARTIFACT"
 
 if [[ $SUBMIT -eq 1 ]]; then
   echo "==> submitting to TestFlight"
-  (cd "$WORKTREE" && "${EAS[@]}" submit --platform ios --profile "$PROFILE" --path "$ARTIFACT" $NI)
+  submit_artifact ios "$ARTIFACT"
 fi
 echo "==> Done. Artifacts in $OUT"

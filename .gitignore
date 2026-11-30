@@ -59,3 +59,4 @@ __pycache__/
 
 # App Store assets (screenshots, listing and review notes): kept locally, not committed
 docs/app-store/
+.submit.env
