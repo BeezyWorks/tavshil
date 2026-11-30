@@ -1,3 +1,10 @@
+# [3.9.0](https://github.com/BeezyWorks/tavshil/compare/v3.8.1...v3.9.0) (2026-11-30)
+
+
+### Features
+
+* **app:** shopping ticks linger then leave with an undo bar; drop Remove; section chooser and drag-scroll ([bb72efe](https://github.com/BeezyWorks/tavshil/commit/bb72efeeb0f4abae27088763295f1da0db79699d))
+
 ## [3.8.1](https://github.com/BeezyWorks/tavshil/compare/v3.8.0...v3.8.1) (2026-11-29)
 
 
