@@ -1,3 +1,15 @@
+# [3.11.0](https://github.com/BeezyWorks/tavshil/compare/v3.10.0...v3.11.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **worker:** moving a meal to a day that has not passed reopens it ([e902ecc](https://github.com/BeezyWorks/tavshil/commit/e902ecc2a46834e9b1f7be85a37068b10151a89e))
+
+
+### Features
+
+* **app:** drag dinners between nights, meal scope for lists, and a full-sheet dish search ([33fb400](https://github.com/BeezyWorks/tavshil/commit/33fb4002aab7ed4b72dde7536f22cbd05b4bc048))
+
 # [3.10.0](https://github.com/BeezyWorks/tavshil/compare/v3.9.0...v3.10.0) (2026-12-01)
 
 
