@@ -7,6 +7,7 @@ export type { DeviceCredentials, TavshilDevices } from './types'
 interface Native {
   setCredentials(json: string | null): boolean
   reloadShoppingWidget(): void
+  reloadPlanWidget(): void
   updateWatchContext(json: string): boolean
   sendWatchMessage(json: string): boolean
   isWatchPaired(): boolean
@@ -35,6 +36,7 @@ const devices: TavshilDevices = {
   setCredentials: (creds: DeviceCredentials | null) =>
     safe(false, (n) => n.setCredentials(creds ? JSON.stringify(creds) : null)),
   reloadShoppingWidget: () => safe(undefined, (n) => n.reloadShoppingWidget()),
+  reloadPlanWidget: () => safe(undefined, (n) => n.reloadPlanWidget()),
   updateWatchContext: (patch) => safe(false, (n) => n.updateWatchContext(JSON.stringify(patch))),
   sendWatchMessage: (message) => safe(false, (n) => n.sendWatchMessage(JSON.stringify(message))),
   isWatchPaired: () => safe(false, (n) => n.isWatchPaired()),

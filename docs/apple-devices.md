@@ -7,7 +7,8 @@ the server computes lists and meals, the phone owns cook timers (they are not on
 
 | Piece | Where | Bundle id | Notes |
 | --- | --- | --- | --- |
-| Existing widget + timer Live Activity | `src/features/widget`, `src/features/cook` (expo-widgets) | `com.beezyworks.tavshil.ExpoWidgetsTarget` | Unchanged. The Live Activity already has the `.small` supplemental family, so it shows in the Watch Smart Stack. |
+| Timer Live Activity | `src/features/cook` (expo-widgets) | `com.beezyworks.tavshil.ExpoWidgetsTarget` | Unchanged; no home-screen widgets any more. The Live Activity already has the `.small` supplemental family, so it shows in the Watch Smart Stack. |
+| Plan widget | `targets/shopping-widget/TavshilPlanWidget.swift`, `PlanViews.swift` | `com.beezyworks.tavshil.shopping` (same extension) | WidgetKit kind `TavshilPlan`: what you cook next (with a Cook link) and today's prep. Fetches `GET /v1/up-next` (`meal` and `prep`) itself every 20 minutes, and again when the meal starts, so it is right with the app closed; the app also nudges it (`reloadPlanWidget`) when the plan or prep changes. Cached JSON (`PlanWidgetCache`) is used offline, but only if it is from today. |
 | Shopping widget | `targets/shopping-widget/` (native SwiftUI, `@bacons/apple-targets`) | `com.beezyworks.tavshil.shopping` | WidgetKit kind `TavshilShopping`. Interactive: ticking a line runs an App Intent that PATCHes the server. |
 | Shared Swift code | `targets/_shared/` (TavshilKit) | — | API client, models, credential store. Compiled into the shopping widget, the Watch app and its complications. |
 | Native bridge module | `modules/tavshil-devices/` (local Expo module) | — | Credentials into the shared keychain, widget reloads, WatchConnectivity both ways. |

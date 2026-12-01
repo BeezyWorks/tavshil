@@ -760,7 +760,7 @@ export const operations: Operation[] = [
     summary:
       'The next meal the household cooks (not one where you are guests, with at least one dish, not over yet), or null',
     description:
-      'Looks two weeks ahead in the household’s own time zone. `meal` has its id, date, time (minutes past midnight or null), timeText, label, title (the main dish, else the meal’s name), mainDish, startAt (when prep starts that day) and people (headcount).',
+      'Looks two weeks ahead in the household’s own time zone. `meal` has its id, date, time (minutes past midnight or null), timeText, label, title (the main dish, else the meal’s name), mainDish, startAt (when prep starts that day) and people (headcount). `prep` is today’s prep for the home-screen widget: `left` and up to ten `tasks` (key, start in minutes past midnight, text, sub, done, versionId for cooking mode), not-done first.',
     input: none,
     run: (c) => upnext.getUpNext(c.db, c.actor),
   }),

@@ -37,11 +37,27 @@ struct TavshilAPI {
     try await send(.get, "/v1/up-next")
   }
 
+  /// The same answer plus its raw JSON, for the widget's offline cache.
+  func upNextRaw() async throws -> (UpNext, Data) {
+    let data = try await sendData(.get, "/v1/up-next")
+    guard let value = try? JSONDecoder().decode(UpNext.self, from: data) else { throw TavshilAPIError.badResponse }
+    return (value, data)
+  }
+
   // MARK: -
 
   enum Method: String { case get = "GET", patch = "PATCH" }
 
   private func send<T: Decodable>(_ method: Method, _ path: String, body: Data? = nil) async throws -> T {
+    let data = try await sendData(method, path, body: body)
+    do {
+      return try JSONDecoder().decode(T.self, from: data)
+    } catch {
+      throw TavshilAPIError.badResponse
+    }
+  }
+
+  private func sendData(_ method: Method, _ path: String, body: Data? = nil) async throws -> Data {
     let base = credentials.apiUrl.hasSuffix("/") ? String(credentials.apiUrl.dropLast()) : credentials.apiUrl
     guard let url = URL(string: base + path) else { throw TavshilAPIError.badResponse }
     var req = URLRequest(url: url, timeoutInterval: timeout)
@@ -67,10 +83,6 @@ struct TavshilAPI {
       throw TavshilAPIError.signedOut
     }
     guard (200..<300).contains(http.statusCode) else { throw TavshilAPIError.server(http.statusCode) }
-    do {
-      return try JSONDecoder().decode(T.self, from: data)
-    } catch {
-      throw TavshilAPIError.badResponse
-    }
+    return data
   }
 }

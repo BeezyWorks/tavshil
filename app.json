@@ -40,18 +40,7 @@
       [
         "expo-widgets",
         {
-          "widgets": [
-            {
-              "name": "TavshilWidget",
-              "displayName": "Tavshil",
-              "description": "What you cook next, with a Cook button, and today's prep.",
-              "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"],
-              "contentMarginsDisabled": false,
-              "ios": {
-                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"]
-              }
-            }
-          ]
+          "widgets": []
         }
       ]
     ],

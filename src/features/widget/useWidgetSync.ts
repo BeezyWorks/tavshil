@@ -4,13 +4,14 @@ import { Platform } from 'react-native'
 import { useHouseholdInfo, usePrep, useToday, useWeek } from '@/lib/api/hooks'
 import { minutesNowIn } from '@/lib/dates'
 
+import devices from '../../../modules/tavshil-devices'
+
 import { buildSnapshot, type WidgetSnapshot } from './model'
-import { pushWidgetSnapshot } from './sync'
 
 /**
- * Keeps the home-screen widget in step with the plan and the prep schedule: whenever
- * any of them changes (the app also refetches on return from the background), a fresh snapshot is
- * pushed. Mount once, signed in.
+ * Nudges the home-screen widget to refresh whenever what it shows (the plan and the prep schedule) changes while the
+ * app is open. The widget itself fetches `/v1/up-next` on a schedule, so it stays right when the app is closed.
+ * Also builds the snapshot the Apple Watch shows. Mount once, signed in.
  */
 function useNativeWidgetSync(): WidgetSnapshot | null {
   const today = useToday()
@@ -38,7 +39,8 @@ function useNativeWidgetSync(): WidgetSnapshot | null {
     const signature = JSON.stringify(shown)
     if (signature === last.current) return
     last.current = signature
-    pushWidgetSnapshot(snapshot)
+    // The widget fetches its own data; this just makes it do so now rather than at its next scheduled refresh.
+    devices.reloadPlanWidget()
   }, [snapshot])
   return snapshot
 }

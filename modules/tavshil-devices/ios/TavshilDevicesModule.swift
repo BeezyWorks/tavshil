@@ -5,6 +5,7 @@ import WidgetKit
 public class TavshilDevicesModule: Module {
   /// The WidgetKit kind of `targets/shopping-widget`.
   private static let shoppingKind = "TavshilShopping"
+  private static let planKind = "TavshilPlan"
 
   public func definition() -> ModuleDefinition {
     Name("TavshilDevices")
@@ -31,11 +32,16 @@ public class TavshilDevicesModule: Module {
       let ok = KeychainWriter.write(json)
       if json == nil { KeychainWriter.clearCache() }
       WidgetCenter.shared.reloadTimelines(ofKind: Self.shoppingKind)
+      WidgetCenter.shared.reloadTimelines(ofKind: Self.planKind)
       return ok
     }
 
     Function("reloadShoppingWidget") {
       WidgetCenter.shared.reloadTimelines(ofKind: Self.shoppingKind)
+    }
+
+    Function("reloadPlanWidget") {
+      WidgetCenter.shared.reloadTimelines(ofKind: Self.planKind)
     }
 
     Function("updateWatchContext") { (json: String) -> Bool in

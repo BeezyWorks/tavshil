@@ -7,6 +7,7 @@ let shoppingWidgetKind = "TavshilShopping"
 struct TavshilWidgets: WidgetBundle {
   var body: some Widget {
     TavshilShoppingWidget()
+    TavshilPlanWidget()
   }
 }
 

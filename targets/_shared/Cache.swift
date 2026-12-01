@@ -78,6 +78,18 @@ enum UpNextCache {
   }
 }
 
+/// The last `GET /v1/up-next` answer (raw JSON), for the home-screen widget when the server cannot be reached.
+enum PlanWidgetCache {
+  static let key = "tavshil.planwidget.cache"
+
+  static func load() -> UpNext? {
+    guard let data = SharedDefaults.store.data(forKey: key) else { return nil }
+    return try? JSONDecoder().decode(UpNext.self, from: data)
+  }
+
+  static func save(_ data: Data) { SharedDefaults.store.set(data, forKey: key) }
+}
+
 /// The last shopping list seen, plus ticks tapped but not yet confirmed by the server ("pending"), which are laid
 /// over whatever the list says so a tap shows at once. Keys are also cleared by the Expo module on sign-out
 /// (`TavshilDevicesModule.swift`); keep the names in step.
@@ -107,6 +119,6 @@ enum ShoppingCache {
   }
 
   static func clear() {
-    for k in [listKey, pendingKey, touchedKey, UpNextCache.key] { SharedDefaults.store.removeObject(forKey: k) }
+    for k in [listKey, pendingKey, touchedKey, UpNextCache.key, PlanWidgetCache.key] { SharedDefaults.store.removeObject(forKey: k) }
   }
 }

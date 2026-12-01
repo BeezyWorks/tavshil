@@ -6,6 +6,7 @@ export type { DeviceCredentials, TavshilDevices } from './types'
 const devices: TavshilDevices = {
   setCredentials: () => false,
   reloadShoppingWidget: () => {},
+  reloadPlanWidget: () => {},
   updateWatchContext: () => false,
   sendWatchMessage: () => false,
   isWatchPaired: () => false,

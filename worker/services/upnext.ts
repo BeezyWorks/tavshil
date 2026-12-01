@@ -18,6 +18,28 @@ const addDays = (date: string, n: number) =>
 const mainDish = (meal: MealCard) =>
   meal.dishes.find((d) => d.course === 'main') ?? meal.dishes[0] ?? null
 
+/** Today's prep for the home-screen widget: not-done first (then by time), at most ten, with how many are left. */
+async function todaysPrep(db: Db, actor: Actor, today: string) {
+  const sched = await getPrepSchedule(db, actor, { from: today, to: today })
+  const tasks = sched.days
+    .filter((d) => d.date === today)
+    .flatMap((d) => d.tasks)
+    .sort((a, b) => a.start - b.start)
+    .map((t) => ({
+      key: t.key,
+      /** Minutes past midnight. */
+      start: t.start,
+      text: t.dish && !t.label.includes(t.dish) ? `${t.label} (${t.dish})` : t.label,
+      sub: [t.kind === 'passive' ? 'Hands-off' : '', t.mealLabel ?? ''].filter(Boolean).join(' · '),
+      done: t.done,
+      ...(t.kind === 'active' && t.versionId ? { versionId: t.versionId } : {}),
+    }))
+  return {
+    left: tasks.filter((t) => !t.done).length,
+    tasks: [...tasks.filter((t) => !t.done), ...tasks.filter((t) => t.done)].slice(0, 10),
+  }
+}
+
 export async function getUpNext(db: Db, actor: Actor, input: { now?: Date } = {}) {
   const loc = await householdLocation(db, actor.householdId)
   const now = input.now ?? new Date()
@@ -35,20 +57,22 @@ export async function getUpNext(db: Db, actor: Actor, input: { now?: Date } = {}
   }
   for (const run of plan.runs) for (const hd of run.holyDays) hd.meals.forEach(add)
 
+  const prep = await todaysPrep(db, actor, today)
+
   const meal = pickUpNext(
     [...byId.values()].map((m) => Object.assign(m, { dishCount: m.dishes.length })),
     today,
     nowMin,
   )
-  if (!meal) return { today, meal: null }
+  if (!meal) return { today, meal: null, prep }
 
   const main = mainDish(meal)
-  const prep = await getPrepSchedule(db, actor, {
+  const mealPrep = await getPrepSchedule(db, actor, {
     from: meal.date,
     to: meal.date,
     mealIds: [meal.id!],
   })
-  const starts = prep.days
+  const starts = mealPrep.days
     .filter((d) => d.date === meal.date)
     .flatMap((d) => d.tasks)
     .filter((t) => t.mealId === meal.id && !t.done)
@@ -61,6 +85,7 @@ export async function getUpNext(db: Db, actor: Actor, input: { now?: Date } = {}
 
   return {
     today,
+    prep,
     meal: {
       id: meal.id!,
       date: meal.date,

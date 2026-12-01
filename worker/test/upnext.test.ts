@@ -93,6 +93,11 @@ describe('GET /up-next', () => {
     })
     expect(later.meal.people).toBeGreaterThanOrEqual(0)
 
+    // Today's prep rides along for the home-screen widget, and is there even with no meal ahead.
+    expect(early.prep).toMatchObject({ left: expect.any(Number), tasks: expect.any(Array) })
+    for (const t of early.prep.tasks)
+      expect(t).toMatchObject({ key: expect.any(String), start: expect.any(Number), done: false })
+
     // The same through /v1 with a read key.
     const key = await api(who, 'POST', '/keys', { scope: 'read' }, 201)
     const res = await worker.fetch(

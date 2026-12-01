@@ -12,6 +12,8 @@ export interface TavshilDevices {
   setCredentials(creds: DeviceCredentials | null): boolean
   /** Redraw the shopping widget from the server now (after the list changed in the app). */
   reloadShoppingWidget(): void
+  /** Redraw the home-screen plan widget (what you cook next, today's prep) from the server now. */
+  reloadPlanWidget(): void
   /**
    * Merge keys into the Watch's application context (`credentials`, `upNext`, `timers`, ...; null removes a key) and
    * send it. False when no Watch app is installed.

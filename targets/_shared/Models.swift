@@ -128,9 +128,39 @@ struct UpNextMeal: Decodable, Equatable, Sendable {
   }
 }
 
+/// One of today's prep tasks, as `GET /v1/up-next` lists them (`prep.tasks`).
+struct UpNextPrepTask: Decodable, Equatable, Sendable, Identifiable {
+  var key: String
+  /// Minutes past midnight.
+  var start: Int
+  var text: String
+  var sub: String
+  var done: Bool
+  /// Set on active tasks that have a recipe: opens cooking mode.
+  var versionId: String?
+
+  var id: String { key }
+}
+
+struct UpNextPrep: Decodable, Equatable, Sendable {
+  var left: Int
+  var tasks: [UpNextPrepTask]
+}
+
 struct UpNext: Decodable, Equatable, Sendable {
   var meal: UpNextMeal?
   var today: String?
+  /// Today's prep, for the home-screen widget. Nil from a server that predates it.
+  var prep: UpNextPrep?
+
+  private enum Keys: String, CodingKey { case meal, today, prep }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: Keys.self)
+    meal = try? c.decodeIfPresent(UpNextMeal.self, forKey: .meal)
+    today = try? c.decodeIfPresent(String.self, forKey: .today)
+    prep = try? c.decodeIfPresent(UpNextPrep.self, forKey: .prep)
+  }
 }
 
 // MARK: - Up next, as shown on small screens
@@ -158,5 +188,31 @@ struct UpNextInfo: Codable, Equatable, Sendable {
     if let n = meal.people, n > 0 { parts.append(n == 1 ? "1 person" : "\(n) people") }
     sub = parts.joined(separator: " · ")
     cookUrl = nil
+  }
+}
+
+// Memberwise-style inits for samples and tests (the decoding inits above replace the synthesized ones).
+extension UpNextMeal {
+  init(
+    id: String, date: String? = nil, time: Int? = nil, timeText: String? = nil, label: String? = nil, title: String,
+    mainDish: UpNextDish? = nil, startAt: String? = nil, people: Int? = nil
+  ) {
+    self.id = id
+    self.date = date
+    self.time = time
+    self.timeText = timeText
+    self.label = label
+    self.title = title
+    self.mainDish = mainDish
+    self.startAt = startAt
+    self.people = people
+  }
+}
+
+extension UpNext {
+  init(meal: UpNextMeal?, today: String?, prep: UpNextPrep?) {
+    self.meal = meal
+    self.today = today
+    self.prep = prep
   }
 }
