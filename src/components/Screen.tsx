@@ -1,6 +1,14 @@
 import { useRouter, type Href } from 'expo-router'
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type TextInput,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, fonts, size, space } from '@/theme/tokens'
@@ -17,7 +25,8 @@ import { useLayout } from './useLayout'
 interface DragScroll {
   lock: (locked: boolean) => void
   offset: () => number
-  scrollTo: (y: number) => void
+  /** `animated` scrolls smoothly to exactly `y` (which may be negative under an iOS inset). */
+  scrollTo: (y: number, animated?: boolean) => void
 }
 const ScrollLock = createContext<DragScroll>({
   lock: () => {},
@@ -67,9 +76,9 @@ export function Screen({
   const dragScroll = useRef<DragScroll>({
     lock: setLocked,
     offset: () => y.current,
-    scrollTo: (to) => {
-      y.current = Math.max(0, to)
-      inner.current?.scrollTo({ y: y.current, animated: false })
+    scrollTo: (to, animated) => {
+      y.current = animated ? to : Math.max(0, to)
+      inner.current?.scrollTo({ y: y.current, animated: !!animated })
     },
   }).current
   const setRef = (v: ScrollView | null) => {
@@ -143,6 +152,39 @@ export function Screen({
       </ScrollView>
     </ScrollLock.Provider>
   )
+}
+
+/**
+ * For a field low on the page: scrolls it clear of the keyboard when it is focused. Put `ref` and
+ * `onFocus` on the TextInput. The page already makes room for the keyboard (see `useKeyboardHeight`);
+ * this moves the field into that room. Only iOS needs it: Android resizes the window and the web
+ * browser scrolls a focused field into view itself.
+ */
+export function useRevealOnFocus() {
+  const { offset, scrollTo } = useDragScroll()
+  const ref = useRef<TextInput>(null)
+  const onFocus = () => {
+    if (Platform.OS !== 'ios') return
+    const reveal = (keyboardTop: number) =>
+      ref.current?.measureInWindow((_x, y, _w, h) => {
+        const over = y + h + space.lg - keyboardTop
+        if (over > 0) scrollTo(offset() + over, true)
+      })
+    const up = Keyboard.metrics()
+    if (up) {
+      // Moving between fields: the keyboard is already up and the page already has its room.
+      reveal(up.screenY)
+      return
+    }
+    const sub = Keyboard.addListener('keyboardDidShow', (e) => {
+      sub.remove()
+      clearTimeout(giveUp)
+      reveal(e.endCoordinates.screenY)
+    })
+    // A hardware keyboard never shows one.
+    const giveUp = setTimeout(() => sub.remove(), 1500)
+  }
+  return { ref, onFocus }
 }
 
 /**

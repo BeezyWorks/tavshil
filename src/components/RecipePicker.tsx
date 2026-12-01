@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, TextInput, View } from 'react-native'
+import Animated, { FadeIn, type AnimatedStyle } from 'react-native-reanimated'
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type ViewStyle } from 'react-native'
 
 import { useMealRecipes, useRecipes } from '@/lib/api/hooks'
 import type { Id, MealRecipeHit } from '@/lib/api/types'
@@ -25,6 +26,11 @@ export interface RecipePickerProps {
   placeholder?: string
   /** Show recipes before anything is typed. Turn off to show the list only once the user starts typing. */
   showListWhenEmpty?: boolean
+  /** Take the whole height: the field stays put and the results scroll under it, clear of the keyboard. */
+  fill?: boolean
+  /** Moves the field and the results while a `fill` picker opens and closes. */
+  boxStyle?: AnimatedStyle<ViewStyle>
+  listStyle?: AnimatedStyle<ViewStyle>
 }
 
 /**
@@ -42,6 +48,9 @@ export function RecipePicker({
   autoFocus = true,
   placeholder = 'Search your recipes',
   showListWhenEmpty = true,
+  fill,
+  boxStyle,
+  listStyle,
 }: RecipePickerProps) {
   const [text, setText] = useState(initialQuery)
   const q = useDebounced(text.trim(), 250)
@@ -72,9 +81,66 @@ export function RecipePicker({
   const fits = data ? data.fits : fallback
   const typed = text.trim()
   const showList = showListWhenEmpty || !!typed
+  const results = showList ? (
+    <>
+      <Animated.View style={styles.list} entering={FadeIn.duration(160)}>
+        {fits.map((h) => (
+          <Pressable
+            key={h.versionId}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${h.title}`}
+            onPress={() => onPick(h)}
+            style={({ pressed }: { pressed: boolean }) => [styles.row, pressed && { opacity: 0.7 }]}
+          >
+            <Text variant="bodyStrong">{h.title}</Text>
+            <Text variant="small">{h.note}</Text>
+            {h.eatAround.map((e) => (
+              <Text key={e} variant="small" color={colors.warn}>
+                {e}
+              </Text>
+            ))}
+          </Pressable>
+        ))}
+        {data?.excluded.map((h) => (
+          <View
+            key={h.versionId}
+            style={[styles.row, styles.out]}
+            accessibilityLabel={`${h.title}, does not fit: ${h.why.join('; ')}`}
+          >
+            <Text variant="bodyStrong" color={colors.muted}>
+              {h.title}
+            </Text>
+            <Text variant="small" color={colors.danger}>
+              {h.note.split(' · ')[0]}
+              {h.why.length ? ` · ${h.why[0]}` : ''}
+            </Text>
+          </View>
+        ))}
+        {!fits.length && !data?.excluded.length ? (
+          <View style={styles.row}>
+            <Text variant="small">
+              {isFetching || plain.isFetching ? 'Searching…' : 'No recipes match.'}
+            </Text>
+          </View>
+        ) : null}
+        {typed ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onAddWithoutRecipe(typed)}
+            style={[styles.row, styles.free]}
+          >
+            <Text color={colors.accent} style={{ fontFamily: fonts.bodySemiBold }}>
+              {`Add “${typed}” as a dish without a recipe`}
+            </Text>
+          </Pressable>
+        ) : null}
+      </Animated.View>
+      {data?.excluded.length ? <Disclaimer /> : null}
+    </>
+  ) : null
   return (
-    <View style={styles.wrap}>
-      <View style={styles.box}>
+    <View style={[styles.wrap, fill && styles.fill]}>
+      <Animated.View style={[styles.box, fill && styles.over, boxStyle]}>
         <Text color={colors.muted}>{'⌕'}</Text>
         <TextInput
           accessibilityLabel={placeholder}
@@ -89,69 +155,30 @@ export function RecipePicker({
           style={styles.input}
         />
         {onClose ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Close search" onPress={onClose}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close search"
+            onPress={onClose}
+            hitSlop={14}
+          >
             <Text color={colors.muted}>{'✕'}</Text>
           </Pressable>
         ) : null}
-      </View>
-      {showList ? (
-        <View style={styles.list}>
-          {fits.map((h) => (
-            <Pressable
-              key={h.versionId}
-              accessibilityRole="button"
-              accessibilityLabel={`Add ${h.title}`}
-              onPress={() => onPick(h)}
-              style={({ pressed }: { pressed: boolean }) => [
-                styles.row,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Text variant="bodyStrong">{h.title}</Text>
-              <Text variant="small">{h.note}</Text>
-              {h.eatAround.map((e) => (
-                <Text key={e} variant="small" color={colors.warn}>
-                  {e}
-                </Text>
-              ))}
-            </Pressable>
-          ))}
-          {data?.excluded.map((h) => (
-            <View
-              key={h.versionId}
-              style={[styles.row, styles.out]}
-              accessibilityLabel={`${h.title}, does not fit: ${h.why.join('; ')}`}
-            >
-              <Text variant="bodyStrong" color={colors.muted}>
-                {h.title}
-              </Text>
-              <Text variant="small" color={colors.danger}>
-                {h.note.split(' · ')[0]}
-                {h.why.length ? ` · ${h.why[0]}` : ''}
-              </Text>
-            </View>
-          ))}
-          {!fits.length && !data?.excluded.length ? (
-            <View style={styles.row}>
-              <Text variant="small">
-                {isFetching || plain.isFetching ? 'Searching…' : 'No recipes match.'}
-              </Text>
-            </View>
-          ) : null}
-          {typed ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onAddWithoutRecipe(typed)}
-              style={[styles.row, styles.free]}
-            >
-              <Text color={colors.accent} style={{ fontFamily: fonts.bodySemiBold }}>
-                {`Add “${typed}” as a dish without a recipe`}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-      {showList && data?.excluded.length ? <Disclaimer /> : null}
+      </Animated.View>
+      {fill ? (
+        <Animated.View style={[styles.fill, listStyle]}>
+          <ScrollView
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            contentContainerStyle={styles.results}
+          >
+            {results}
+          </ScrollView>
+        </Animated.View>
+      ) : (
+        results
+      )}
     </View>
   )
 }
@@ -167,6 +194,10 @@ function useDebounced<T>(value: T, ms: number): T {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.sm },
+  fill: { flex: 1 },
+  // The field passes over the results as it slides.
+  over: { zIndex: 1 },
+  results: { gap: space.sm, paddingBottom: space.xl },
   box: {
     flexDirection: 'row',
     alignItems: 'center',

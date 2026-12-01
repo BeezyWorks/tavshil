@@ -20,6 +20,7 @@ import type {
   NewMealInput,
   NewPerson,
   PickableHousehold,
+  PlanView,
   PrepDay,
   Recipe,
   RecipeFilters,
@@ -347,7 +348,11 @@ function useMealMutation<A extends { mealId: Id }>(
       patchMeal(qc, arg.mealId, (m) => apply(m, arg))
     },
     onSuccess: (meal, arg) => {
-      if (last()) patchMeal(qc, arg.mealId, () => meal)
+      if (last()) {
+        patchMeal(qc, arg.mealId, () => meal)
+        // The meal may not have been cached yet (its first fetch was cancelled above): the answer is the whole meal.
+        qc.setQueryData<HostedMeal>(['hostedMeal', arg.mealId], meal)
+      }
     },
     onError: () => {
       void invalidate(qc, [['hosted'], ['hostedMeal']])
@@ -357,6 +362,7 @@ function useMealMutation<A extends { mealId: Id }>(
       void invalidate(qc, [
         ['plan'],
         ['hosted'],
+        ['hostedMeal'],
         ['mealRecipes'],
         ['meal'],
         ['calendar'],
@@ -397,6 +403,73 @@ export const useDeleteVersion = () =>
 /** Soft-deletes the meal (the page asks for confirmation first). */
 export const useDeletePlanMeal = () =>
   useApiMutation((mealId: Id) => api.deleteMeal(mealId), stale.planMenu)
+
+/** Edits every cached week / month the meal appears in, so a move or removal shows at once. */
+function editPlanViews(qc: QueryClient, edit: (v: PlanView) => PlanView) {
+  qc.setQueriesData<PlanView>({ queryKey: ['plan'] }, (old) =>
+    old && Array.isArray(old.days) ? edit(old) : old,
+  )
+}
+
+/**
+ * Move a meal to another day (drag on the plan). The week updates before the request goes out, and a failed
+ * request refetches it back.
+ */
+export function useMovePlanMeal() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationKey: ['mealMove'],
+    // Dropped on a night that has a dinner: the two trade places.
+    mutationFn: async (a: { mealId: Id; to: ISODate; from: ISODate; swapId?: Id }) => {
+      await Promise.all([
+        api.updatePlanMeal(a.mealId, { date: a.to }),
+        a.swapId ? api.updatePlanMeal(a.swapId, { date: a.from }) : undefined,
+      ])
+    },
+    onMutate: async (a) => {
+      await qc.cancelQueries({ queryKey: ['plan'] })
+      editPlanViews(qc, (v) => {
+        const all = v.days.flatMap((d) => d.meals)
+        const meal = all.find((m) => m.id === a.mealId)
+        if (!meal) return v
+        const other = a.swapId ? all.find((m) => m.id === a.swapId) : undefined
+        return {
+          ...v,
+          days: v.days.map((d) => {
+            const rest = d.meals.filter((m) => m.id !== a.mealId && m.id !== a.swapId)
+            const add = [
+              ...(d.date === a.to ? [{ ...meal, date: a.to }] : []),
+              ...(other && d.date === a.from ? [{ ...other, date: a.from }] : []),
+            ]
+            return { ...d, meals: [...rest, ...add] }
+          }),
+        }
+      })
+    },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ['mealMove'] }) <= 1) void invalidate(qc, stale.planMenu)
+    },
+  })
+}
+
+/** Remove a meal from the plan: it leaves the week at once. */
+export function useRemovePlanMeal() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationKey: ['mealRemove'],
+    mutationFn: (mealId: Id) => api.deleteMeal(mealId),
+    onMutate: async (mealId) => {
+      await qc.cancelQueries({ queryKey: ['plan'] })
+      editPlanViews(qc, (v) => ({
+        ...v,
+        days: v.days.map((d) => ({ ...d, meals: d.meals.filter((m) => m.id !== mealId) })),
+      }))
+    },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ['mealRemove'] }) <= 1) void invalidate(qc, stale.planMenu)
+    },
+  })
+}
 
 export const useAddMealHousehold = () =>
   useMealMutation((a: { mealId: Id; householdId: Id }) =>

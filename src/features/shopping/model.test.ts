@@ -6,7 +6,10 @@ import {
   asksAlways,
   buildSectionView,
   dueText,
+  followList,
+  gapIndex,
   linesForSections,
+  moveBefore,
   sectionCounts,
   sectionName,
   validSections,
@@ -31,6 +34,45 @@ const lines = [
   line('milk', { sectionId: 's2', checked: true }),
   line('foil', { sectionId: 's1' }),
 ]
+
+describe('gapIndex', () => {
+  const h = [40, 80, 40, 60]
+  it('moves past a row once its middle is crossed, whatever its height', () => {
+    expect(gapIndex(h, 0, 0)).toBe(0)
+    expect(gapIndex(h, 0, 39)).toBe(0)
+    expect(gapIndex(h, 0, 41)).toBe(1)
+    expect(gapIndex(h, 0, 101)).toBe(2)
+    expect(gapIndex(h, 3, -19)).toBe(3)
+    expect(gapIndex(h, 3, -21)).toBe(2)
+    expect(gapIndex(h, 3, -81)).toBe(1)
+  })
+  it('stops at the ends', () => {
+    expect(gapIndex(h, 1, 999)).toBe(3)
+    expect(gapIndex(h, 1, -999)).toBe(0)
+    expect(gapIndex([40], 0, 500)).toBe(0)
+  })
+})
+
+describe('reordering with meals picked', () => {
+  const ids = (ls: ShoppingLine[]) => ls.map((l) => l.id)
+
+  it('a drop in the picked list lands there, whatever lines are hidden between', () => {
+    const picked = [lines[0], lines[3]]
+    const order = moveBefore(ids(lines), 'foil', 'carrots')
+    const all = order.map((id) => lines.find((l) => l.id === id)!)
+    expect(ids(followList(picked, all))).toEqual(['foil', 'carrots'])
+    const back = moveBefore(order, 'foil', 'carrots').map((id) => lines.find((l) => l.id === id)!)
+    expect(ids(followList(picked, back))).toEqual(['carrots', 'foil'])
+  })
+
+  it('takes the section from the whole list and keeps the picked amount', () => {
+    const all = [line('carrots', { need: '3 kg', sectionId: 's1', sectionOnce: true })]
+    const picked = [line('new'), line('carrots', { need: '1 kg', sectionId: 's2' })]
+    const out = followList(picked, all)
+    expect(ids(out)).toEqual(['carrots', 'new'])
+    expect(out[0]).toMatchObject({ need: '1 kg', sectionId: 's1', sectionOnce: true })
+  })
+})
 
 describe('section model', () => {
   it('counts only what is left to buy at each section', () => {

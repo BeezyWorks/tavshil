@@ -14,7 +14,7 @@ import { colors, fonts } from '@/theme/tokens'
 import { mergeDays } from '../prep/model'
 import { RestLine } from '../prep/TodoList'
 import { AddTile, AddToDay, CloseButton, Section, SidePanel } from './MealPanel'
-import { buyCounts, dayLabel } from './model'
+import { buyLine, dayLabel, mealsShopping } from './model'
 import { usePlanCtx } from './PlanContext'
 import { TaskItem } from './TaskItem'
 
@@ -66,7 +66,7 @@ export function DaySide({
       {adding ? (
         <View style={styles.adding}>
           <View style={styles.addHead}>
-            <Text style={styles.addTitle}>{PLAN.addDish}</Text>
+            <Text style={styles.addTitle}>{PLAN.addAMeal}</Text>
             <CloseButton label={PLAN.close} onPress={() => setAdding(false)} />
           </View>
           <AddToDay
@@ -79,7 +79,7 @@ export function DaySide({
           />
         </View>
       ) : (
-        <AddTile onPress={() => setAdding(true)} />
+        <AddTile label={PLAN.addAMeal} onPress={() => setAdding(true)} />
       )}
       <Section title={PLAN.prep}>
         {pday?.tasks.length ? (
@@ -91,27 +91,34 @@ export function DaySide({
         )}
         {pday?.rest ? <RestLine day={pday} /> : null}
       </Section>
-      <ToBuy today={today} />
+      <ToBuy mealIds={(day?.meals ?? []).map((m) => m.id).filter((id): id is string => !!id)} />
     </SidePanel>
   )
 }
 
-function ToBuy({ today }: { today: ISODate }) {
+/** What the day's meals still need from the shop, and the list narrowed to them. */
+function ToBuy({ mealIds }: { mealIds: string[] }) {
   const router = useTabRouter()
   const shopping = useShopping()
   const pantry = usePantry()
-  const counts = buyCounts(shopping.data, today)
+  const buy = mealsShopping(shopping.data, mealIds)
   const soon = (pantry.data?.items ?? []).filter((p) => p.expiringSoon && !p.expired)
   const first = soon[0]
+  if (!buy.items.length && !first) return null
   return (
     <Section
       title={PLAN.toBuy}
-      link={{ label: `${PLAN.list} ›`, onPress: () => router.push('/shopping' as Href) }}
+      link={
+        buy.items.length
+          ? {
+              label: `${PLAN.list} ›`,
+              onPress: () =>
+                router.push({ pathname: '/shopping', params: { meal: mealIds.join(',') } } as Href),
+            }
+          : undefined
+      }
     >
-      <Row label="Today" value={counts.today} />
-      {counts.by ? (
-        <Row label={`By ${weekdayName(counts.by.date)}`} value={counts.by.count} />
-      ) : null}
+      {buy.items.length ? <Text style={styles.buyText}>{buyLine(buy.items)}</Text> : null}
       {first ? (
         <Text style={[styles.small, { color: colors.warn }]}>
           {`${first.quantity && first.quantity !== 'some' ? `${first.quantity} ` : ''}${first.name} to use${
@@ -123,20 +130,10 @@ function ToBuy({ today }: { today: ISODate }) {
   )
 }
 
-function Row({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.rowText}>{label}</Text>
-      <Text style={[styles.rowText, { flex: 0, fontFamily: fonts.bodySemiBold }]}>{value}</Text>
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   adding: { gap: 12 },
   addHead: { flexDirection: 'row', alignItems: 'center' },
   addTitle: { flex: 1, fontFamily: fonts.bodySemiBold, fontSize: 16, color: colors.ink },
   small: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
-  row: { flexDirection: 'row' },
-  rowText: { flex: 1, fontFamily: fonts.body, fontSize: 15, color: colors.ink },
+  buyText: { fontFamily: fonts.body, fontSize: 14, color: colors.ink },
 })

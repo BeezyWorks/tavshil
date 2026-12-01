@@ -11,6 +11,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 
+import { useDragActive } from './drag'
+
 const DURATION = 380
 /** Quick start, long soft landing, like a page let go of. */
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1)
@@ -34,6 +36,7 @@ export function Pager({
   onPage: (delta: number) => void
 }) {
   const reduce = useReducedMotion()
+  const held = useDragActive()
   const position = useSharedValue(index)
   const width = useSharedValue(0)
 
@@ -45,10 +48,15 @@ export function Pager({
     .activeOffsetX([-12, 12])
     .failOffsetY([-10, 10])
     .onUpdate((e) => {
+      if (held?.value) return
       const w = width.value + GAP
       if (w > GAP) position.value = index - e.translationX / w
     })
     .onEnd((e) => {
+      if (held?.value) {
+        position.value = withTiming(index, { duration: DURATION, easing: EASE })
+        return
+      }
       const w = width.value + GAP
       const moved = w > GAP ? e.translationX / w : 0
       const delta =

@@ -1,9 +1,10 @@
 import { type Href } from 'expo-router'
 import { useTabRouter } from '@/lib/tabRoute'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
-import { RecipePicker, Text, useLayout } from '@/components'
+import { RecipePicker, Text, useLayout, useSearchStage, useSheetDismiss } from '@/components'
 import { Icon } from '@/components/Icon'
 import {
   useAddMealDish,
@@ -15,7 +16,15 @@ import {
   useRemoveMealDish,
   useShopping,
 } from '@/lib/api/hooks'
-import type { DaySlot, Id, ISODate, MealCard, MealDish, PrepTask } from '@/lib/api/types'
+import type {
+  DaySlot,
+  Id,
+  ISODate,
+  MealCard,
+  MealDish,
+  MealRecipeHit,
+  PrepTask,
+} from '@/lib/api/types'
 import { addDays, clock12, weekdayName } from '@/lib/dates'
 import { PICKABLE_SLOTS, SLOT_LABEL } from '@/lib/plan'
 import { COURSE_LABEL, KIND_LABEL, PLAN } from '@/lib/strings'
@@ -45,39 +54,19 @@ function subtitle(sel: Selection, today: string): string {
 
 function heading(sel: Selection, today: string): { title: string; sub?: string } {
   const slot = sel.meal ? slotName(sel.meal) : SLOT_LABEL[sel.slot]
-  if (sel.meal && sel.change)
-    return {
-      title: `Edit ${slot.toLowerCase()}, ${dayLabel(sel.date)}`,
-      sub: subtitle(sel, today),
-    }
   return {
     title: `${slot}, ${dayLabel(sel.date)}`,
     sub: sel.meal ? subtitle(sel, today) : undefined,
   }
 }
 
-/** Phone: a bottom sheet over the week. */
+/** Phone: a full-screen modal over the plan, an X at the top right. */
 export function MealSheet({ sel }: { sel: Selection }) {
-  const { close, setChange, today } = usePlanCtx()
+  const { close, today } = usePlanCtx()
+  const { phone } = useLayout()
   const h = heading(sel, today)
-  const changing = !!sel.meal && sel.change
   return (
-    <Sheet
-      title={h.title}
-      subtitle={h.sub}
-      onClose={close}
-      action={
-        changing ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setChange(false)}
-            style={styles.done}
-          >
-            <Text style={styles.link}>{PLAN.done}</Text>
-          </Pressable>
-        ) : undefined
-      }
-    >
+    <Sheet title={h.title} subtitle={h.sub} onClose={close} fullScreen={phone}>
       <PanelBody sel={sel} />
     </Sheet>
   )
@@ -85,27 +74,10 @@ export function MealSheet({ sel }: { sel: Selection }) {
 
 /** Wide: a panel beside the week (the week stays visible). */
 export function MealSide({ sel }: { sel: Selection }) {
-  const { close, setChange, today } = usePlanCtx()
+  const { close, today } = usePlanCtx()
   const h = heading(sel, today)
-  const changing = !!sel.meal && sel.change
   return (
-    <SidePanel
-      title={h.title}
-      sub={h.sub}
-      action={
-        changing ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setChange(false)}
-            style={styles.done}
-          >
-            <Text style={styles.link}>{PLAN.done}</Text>
-          </Pressable>
-        ) : (
-          <CloseButton onPress={close} />
-        )
-      }
-    >
+    <SidePanel title={h.title} sub={h.sub} action={<CloseButton onPress={close} />}>
       <PanelBody sel={sel} />
     </SidePanel>
   )
@@ -154,9 +126,15 @@ export function CloseButton({ onPress, label }: { onPress: () => void; label?: s
   )
 }
 
+/** Closes the panel: a sheet slides away first, the panel beside the week just goes. */
+function useClosePanel(): () => void {
+  const { close } = usePlanCtx()
+  return useSheetDismiss() ?? close
+}
+
 function PanelBody({ sel }: { sel: Selection }) {
   if (!sel.meal) return <EmptySlot sel={sel} />
-  return sel.change ? <ChangeMeal meal={sel.meal} /> : <MealView meal={sel.meal} />
+  return <MealView meal={sel.meal} />
 }
 
 /** The meal's dishes, from the freshest source: the loaded meal once there is one, else the card. */
@@ -196,18 +174,24 @@ function tasksByDish(dishes: MealDish[], tasks: DatedTask[]) {
 const otherDay = (t: DatedTask, meal: MealCard) =>
   t.date !== meal.date ? dayShort(t.date) : undefined
 
-/** A dish: its name (the link to its recipe) and, under it, its prep steps to tick off. */
+/** A dish: its name (the link to its recipe), a remove button, and under it its prep steps to tick off. */
 function DishRow({
   dish,
   meal,
   tasks = [],
+  onRemove,
+  still,
 }: {
   dish: MealDish
   meal: MealCard
   tasks?: DatedTask[]
+  /** Leave out when the meal cannot be edited. */
+  onRemove?: () => void
+  /** Takes the place of the row shown while it was being added, so it must not fade in again. */
+  still?: boolean
 }) {
   const router = useTabRouter()
-  const { close } = usePlanCtx()
+  const close = useClosePanel()
   const sub = [
     dish.course ? (COURSE_LABEL[dish.course] ?? dish.course) : '',
     dish.recipeId ? '' : PLAN.noRecipe,
@@ -224,7 +208,7 @@ function DishRow({
     </>
   )
   const head = !dish.recipeId ? (
-    <View style={[styles.dish, styles.dishPlain]}>{body}</View>
+    <View style={[styles.dishMain, styles.dishPlain]}>{body}</View>
   ) : (
     <Pressable
       accessibilityRole="link"
@@ -233,81 +217,197 @@ function DishRow({
         close()
         router.push(recipeHref(dish.recipeId!, meal) as Href)
       }}
-      style={styles.dish}
+      style={styles.dishMain}
     >
       {body}
     </Pressable>
   )
-  if (!tasks.length) return head
   return (
-    <View style={styles.dishGroup}>
-      {head}
-      <View style={styles.dishTasks}>
-        {tasks.map((t) => (
-          <TaskItem key={t.task.id} task={t.task} inDish day={otherDay(t, meal)} />
-        ))}
+    <Animated.View
+      layout={LinearTransition.duration(220)}
+      entering={still ? undefined : FadeIn.duration(220)}
+      exiting={FadeOut.duration(160)}
+      style={styles.dishGroup}
+    >
+      <View style={styles.dishLine}>
+        {head}
+        {onRemove ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${dish.title}`}
+            onPress={onRemove}
+            style={styles.trash}
+          >
+            <Icon name="trash" size={18} color={colors.muted} />
+          </Pressable>
+        ) : null}
       </View>
+      {tasks.length ? (
+        <View style={styles.dishTasks}>
+          {tasks.map((t) => (
+            <TaskItem key={t.task.id} task={t.task} inDish day={otherDay(t, meal)} />
+          ))}
+        </View>
+      ) : null}
+    </Animated.View>
+  )
+}
+
+/** Shown on a meal that has passed, in place of the edit controls. */
+function PastNote() {
+  return (
+    <View style={styles.pastNote} accessibilityRole="alert">
+      <Text style={styles.pastTitle}>{PLAN.pastTitle}</Text>
+      <Text style={styles.dishSub}>{PLAN.pastNote}</Text>
     </View>
   )
 }
 
+/** A dish just picked, shown in the list until the server's own row for it arrives. */
+interface Pending {
+  key: string
+  title: string
+  versionId?: Id
+  /** The dishes there were when it was picked. */
+  before: string[]
+}
+
+const arrived = (p: Pending, d: MealDish) =>
+  !p.before.includes(d.itemId) && (p.versionId ? d.versionId === p.versionId : d.title === p.title)
+
+/**
+ * The meal: its dishes (each removable), a way to add one, then prep, shopping and "Remove this meal". On a phone the
+ * search for a dish takes over the sheet (`SearchStage`); beside the week it opens in place.
+ */
 function MealView({ meal }: { meal: MealCard }) {
   const router = useTabRouter()
-  const { setChange, close, today } = usePlanCtx()
-  const { wide } = useLayout()
-  const dishes = useDishes(meal)
+  const { today } = usePlanCtx()
+  const close = useClosePanel()
+  const all = useDishes(meal)
+  const add = useAddMealDish()
+  const removeDish = useRemoveMealDish()
+  // A removed dish leaves at once and a picked one shows at once: the requests follow behind.
+  const [gone, setGone] = useState<string[]>([])
+  const [pending, setPending] = useState<Pending[]>([])
+  const dishes = all.filter((d) => !gone.includes(d.itemId))
+  const waiting = pending.filter((p) => !all.some((d) => arrived(p, d)))
+  useEffect(() => {
+    if (waiting.length < pending.length) setPending(waiting)
+  }, [waiting, pending])
   const slot = slotName(meal).toLowerCase()
   const prep = usePrep()
   const shopping = useShopping()
+  const del = useDeletePlanMeal()
+  const [error, setError] = useState('')
   const tasks = mergeDays(prep.data ?? []).flatMap((d) =>
     d.tasks.filter((t) => t.mealId === meal.id).map((task) => ({ task, date: d.date })),
   )
   const { byDish, rest } = tasksByDish(dishes, tasks)
   const buy = meal.id ? mealShopping(shopping.data, meal.id) : { items: [], buyBy: null }
+  const past = meal.date < today
+  const editable = !past && !!meal.id
+
+  const addDish = async (title: string, dish: { versionId?: Id; description?: string }) => {
+    setError('')
+    const key = `${Date.now()}`
+    setPending((ps) => [
+      ...ps,
+      { key, title, versionId: dish.versionId, before: all.map((d) => d.itemId) },
+    ])
+    try {
+      await add.mutateAsync({ mealId: meal.id as Id, dish: { course: 'main', ...dish } })
+    } catch (e) {
+      setPending((ps) => ps.filter((p) => p.key !== key))
+      setError((e as Error).message)
+    }
+  }
+  const remove = async (itemId: string) => {
+    setError('')
+    setGone((g) => [...g, itemId])
+    try {
+      await removeDish.mutateAsync({ mealId: meal.id as Id, itemId })
+    } catch (e) {
+      setGone((g) => g.filter((x) => x !== itemId))
+      setError((e as Error).message)
+    }
+  }
+
   return (
-    <>
-      <View style={styles.list}>
+    <View>
+      {past ? <PastNote /> : null}
+      <View style={[styles.list, { paddingBottom: space.lg }]}>
         {dishes.map((d) => (
-          <DishRow key={d.itemId} dish={d} meal={meal} tasks={byDish.get(d.itemId)} />
+          <DishRow
+            key={d.itemId}
+            dish={d}
+            meal={meal}
+            tasks={byDish.get(d.itemId)}
+            still={pending.some((p) => arrived(p, d))}
+            onRemove={editable ? () => void remove(d.itemId) : undefined}
+          />
         ))}
-        <AddDish mealId={meal.id as Id} />
+        {waiting.map((p) => (
+          <View
+            key={p.key}
+            style={[styles.dish, { opacity: 0.6 }]}
+            accessibilityState={{ busy: true }}
+          >
+            <Text style={[styles.dishTitle, { flex: 1 }]}>{p.title}</Text>
+          </View>
+        ))}
+        {!dishes.length && past ? <Text style={styles.dishSub}>{PLAN.noDishes}</Text> : null}
       </View>
-      <ProblemLine allergies={meal.problems.allergies} gaps={meal.problems.gaps} />
-      {rest.length ? (
-        <Section title={PLAN.alsoPrep}>
-          {rest.map((t) => (
-            <TaskItem key={t.task.id} task={t.task} inDish day={otherDay(t, meal)} />
-          ))}
-        </Section>
-      ) : null}
-      {tasks.length && !wide ? (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => {
-            close()
-            router.setParams({ show: 'todo', meal: meal.id ?? undefined })
-          }}
-          style={styles.change}
-        >
-          <Text style={styles.link}>{`${PLAN.allPrep} ›`}</Text>
-        </Pressable>
-      ) : null}
-      {buy.items.length ? (
-        <Section
-          title={
-            buy.buyBy && buy.buyBy > today
-              ? `To buy by ${weekdayName(buy.buyBy)}`
-              : PLAN.toBuy + (buy.buyBy ? ' today' : '')
-          }
-          link={{ label: `${PLAN.list} ›`, onPress: () => router.push('/shopping' as Href) }}
-        >
-          <Text style={styles.buy}>{buyLine(buy.items)}</Text>
-        </Section>
-      ) : null}
-      <Pressable accessibilityRole="button" onPress={() => setChange(true)} style={styles.change}>
-        <Text style={styles.link}>{PLAN.editMeal(slot)}</Text>
-      </Pressable>
-    </>
+      {/* Moves with the rows above as they come and go, at their pace. */}
+      <Animated.View layout={LinearTransition.duration(220)}>
+        {editable ? <AddDish mealId={meal.id as Id} onAdd={addDish} /> : null}
+        <View style={[styles.view, { paddingTop: space.lg }]}>
+          {error ? (
+            <Text color={colors.danger} accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+          <ProblemLine allergies={meal.problems.allergies} gaps={meal.problems.gaps} />
+          {rest.length ? (
+            <Section title={PLAN.alsoPrep}>
+              {rest.map((t) => (
+                <TaskItem key={t.task.id} task={t.task} inDish day={otherDay(t, meal)} />
+              ))}
+            </Section>
+          ) : null}
+          {buy.items.length ? (
+            <Section
+              title={PLAN.toBuy}
+              link={{
+                label: `${PLAN.list} ›`,
+                onPress: () => {
+                  close()
+                  router.push({ pathname: '/shopping', params: { meal: meal.id } } as Href)
+                },
+              }}
+            >
+              <Text style={styles.buy}>{buyLine(buy.items)}</Text>
+            </Section>
+          ) : null}
+          {editable ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={async () => {
+                setError('')
+                try {
+                  await del.mutateAsync(meal.id as Id)
+                  close()
+                } catch (e) {
+                  setError((e as Error).message)
+                }
+              }}
+              style={styles.change}
+            >
+              <Text style={[styles.link, { color: colors.danger }]}>{PLAN.removeMeal(slot)}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </Animated.View>
+    </View>
   )
 }
 
@@ -338,120 +438,63 @@ export function Section({
 }
 
 /** The dashed "+ Add a dish" tile. */
-export function AddTile({ onPress }: { onPress: () => void }) {
+export function AddTile({
+  onPress,
+  label = PLAN.addDish,
+}: {
+  onPress: () => void
+  label?: string
+}) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={[styles.dish, styles.addTile]}>
       <Icon name="plus" size={20} color={colors.accent} />
-      <Text style={[styles.dishTitle, { color: colors.accent }]}>{PLAN.addDish}</Text>
+      <Text style={[styles.dishTitle, { color: colors.accent }]}>{label}</Text>
     </Pressable>
   )
 }
 
-/** A tile under the dishes: "+ Add a dish" until tapped, then the recipe search; picking adds it straight away. */
-function AddDish({ mealId, startOpen }: { mealId: Id; startOpen?: boolean }) {
-  const add = useAddMealDish()
-  const [open, setOpen] = useState(!!startOpen)
-  const [error, setError] = useState('')
-  const addDish = async (dish: { versionId?: Id; description?: string }) => {
-    setError('')
-    try {
-      await add.mutateAsync({ mealId, dish: { course: 'main', ...dish } })
-      setOpen(false)
-    } catch (e) {
-      setError((e as Error).message)
-    }
+/** A tile under the dishes: "+ Add a dish". It opens the recipe search, and picking adds the dish straight away. */
+function AddDish({
+  mealId,
+  onAdd,
+}: {
+  mealId: Id
+  onAdd: (title: string, dish: { versionId?: Id; description?: string }) => void
+}) {
+  const stage = useSearchStage()
+  const anchor = useRef<View>(null)
+  const [open, setOpen] = useState(false)
+  const search = {
+    mealId,
+    placeholder: PLAN.addDishPlaceholder,
+    onPick: (hit: MealRecipeHit) => onAdd(hit.title, { versionId: hit.versionId }),
+    onAddWithoutRecipe: (t: string) => onAdd(t, { description: t }),
   }
+  if (open && !stage)
+    return (
+      <RecipePicker
+        {...search}
+        showListWhenEmpty={false}
+        onPick={(hit) => {
+          setOpen(false)
+          search.onPick(hit)
+        }}
+        onAddWithoutRecipe={(t) => {
+          setOpen(false)
+          search.onAddWithoutRecipe(t)
+        }}
+        onClose={() => setOpen(false)}
+      />
+    )
   return (
-    <>
-      {open ? (
-        <RecipePicker
-          mealId={mealId}
-          showListWhenEmpty={false}
-          placeholder={PLAN.addDishPlaceholder}
-          onPick={(hit) => addDish({ versionId: hit.versionId })}
-          onAddWithoutRecipe={(t) => addDish({ description: t })}
-          autoFocus
-        />
-      ) : (
-        <AddTile onPress={() => setOpen(true)} />
-      )}
-      {error ? (
-        <Text color={colors.danger} accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-    </>
-  )
-}
-
-/** Dishes with remove buttons, "Add a dish" and "Remove this meal". */
-function ChangeMeal({ meal }: { meal: MealCard }) {
-  const { close, setChange } = usePlanCtx()
-  const dishes = useDishes(meal)
-  const remove = useRemoveMealDish()
-  const del = useDeletePlanMeal()
-  const [error, setError] = useState('')
-  const mealId = meal.id as Id
-  const run = async (fn: () => Promise<unknown>) => {
-    setError('')
-    try {
-      await fn()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-  return (
-    <>
-      <View style={styles.list}>
-        {dishes.map((d) => (
-          <View key={d.itemId} style={[styles.dish, styles.dishChange]}>
-            <Text style={[styles.dishTitle, { flex: 1 }]}>{d.title}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${d.title}`}
-              onPress={() => run(() => remove.mutateAsync({ mealId, itemId: d.itemId }))}
-              style={styles.trash}
-            >
-              <Icon name="trash" size={18} color={colors.muted} />
-            </Pressable>
-          </View>
-        ))}
-        <AddDish mealId={mealId} startOpen={!dishes.length} />
-      </View>
-      {error ? (
-        <Text color={colors.danger} accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-      <View style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() =>
-            run(async () => {
-              await del.mutateAsync(mealId)
-              close()
-            })
-          }
-          style={styles.change}
-        >
-          <Text style={[styles.link, { color: colors.danger }]}>
-            {PLAN.removeMeal(slotName(meal).toLowerCase())}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setChange(false)}
-          style={styles.doneBtn}
-        >
-          <Text style={styles.doneBtnText}>{PLAN.done}</Text>
-        </Pressable>
-      </View>
-    </>
+    <View ref={anchor} collapsable={false}>
+      <AddTile onPress={() => (stage ? stage({ ...search, anchor }) : setOpen(true))} />
+    </View>
   )
 }
 
 function EmptySlot({ sel }: { sel: Selection }) {
-  const { close } = usePlanCtx()
+  const close = useClosePanel()
   return <AddToDay date={sel.date} slot={sel.slot} onDone={close} />
 }
 
@@ -480,12 +523,20 @@ export function AddToDay({
   const recipes = useRecipes('', {})
   const create = useCreatePlanMeal()
   const add = useAddMealDish()
+  const stage = useSearchStage()
+  const anchor = useRef<View>(null)
+  // One dish at a time: a second tap while the first is being saved would make a second meal.
+  const busy = useRef(false)
+  const [saving, setSaving] = useState(false)
   const lately = cookedLately(
     (recipes.data ?? []).filter((r) => r.course === 'main'),
     5,
   )
   const have = meals.find((m) => m.slot === slot && m.id && !m.hosted)
   const addDish = async (dish: { versionId?: Id; description?: string }) => {
+    if (busy.current) return
+    busy.current = true
+    setSaving(true)
     setError('')
     try {
       const mealId = (have?.id ?? (await create.mutateAsync({ date, slot })).id) as Id
@@ -493,7 +544,16 @@ export function AddToDay({
       onDone()
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      busy.current = false
+      setSaving(false)
     }
+  }
+  const search = {
+    mealId: have?.id ?? undefined,
+    placeholder: PLAN.addDishPlaceholder,
+    onPick: (hit: MealRecipeHit) => void addDish({ versionId: hit.versionId }),
+    onAddWithoutRecipe: (t: string) => void addDish({ description: t }),
   }
   return (
     <>
@@ -525,8 +585,9 @@ export function AddToDay({
               key={r.id}
               accessibilityRole="button"
               accessibilityLabel={`Add ${r.title}`}
+              disabled={saving}
               onPress={() => addDish({ versionId: r.defaultVersionId })}
-              style={[styles.dish, styles.dishChange]}
+              style={[styles.dish, styles.dishChange, saving && { opacity: 0.6 }]}
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.dishTitle}>{r.title}</Text>
@@ -543,13 +604,22 @@ export function AddToDay({
       ) : null}
       <View style={{ gap: 6 }}>
         <Text style={styles.fieldLabel}>{PLAN.somethingElse}</Text>
-        <RecipePicker
-          showListWhenEmpty={false}
-          placeholder={PLAN.addDishPlaceholder}
-          onPick={(hit) => addDish({ versionId: hit.versionId })}
-          onAddWithoutRecipe={(t) => addDish({ description: t })}
-          autoFocus={false}
-        />
+        {stage ? (
+          <View ref={anchor} collapsable={false}>
+            <Pressable
+              accessibilityRole="search"
+              accessibilityLabel={PLAN.addDishPlaceholder}
+              disabled={saving}
+              onPress={() => stage({ ...search, anchor })}
+              style={styles.search}
+            >
+              <Text color={colors.muted}>{'⌕'}</Text>
+              <Text color={colors.muted}>{PLAN.addDishPlaceholder}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <RecipePicker {...search} showListWhenEmpty={false} autoFocus={false} />
+        )}
       </View>
       {error ? (
         <Text color={colors.danger} accessibilityRole="alert">
@@ -598,6 +668,27 @@ const styles = StyleSheet.create({
   done: { minHeight: 36, paddingHorizontal: 4, justifyContent: 'center' },
   link: { fontFamily: fonts.bodySemiBold, fontSize: 15, color: colors.accent },
   list: { gap: 8 },
+  view: { gap: space.lg },
+  pastNote: {
+    marginBottom: space.lg,
+    gap: 2,
+    padding: space.md,
+    borderRadius: radius.tile,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.wash,
+  },
+  pastTitle: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.ink },
+  dishLine: { flexDirection: 'row', alignItems: 'center' },
+  dishMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    minHeight: 52,
+  },
   dish: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -644,8 +735,8 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: radius.input,
-    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.lg,
     minHeight: 48,
   },
   footer: {

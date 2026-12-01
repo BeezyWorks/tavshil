@@ -1,7 +1,7 @@
-import { useRouter, type Href } from 'expo-router'
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { Animated, AppState, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
@@ -10,11 +10,13 @@ import {
   Checkbox,
   Empty,
   Loading,
+  MealScope,
   Pill,
   Screen,
   Text,
   TextField,
   useLayout,
+  useRevealOnFocus,
 } from '@/components'
 import { Icon } from '@/components/Icon'
 import { Sheet } from '@/components/Sheet'
@@ -32,7 +34,7 @@ import {
   useToday,
 } from '@/lib/api/hooks'
 import type { Section, ShoppingLine } from '@/lib/api/types'
-import { storage } from '@/lib/storage'
+import { usePicks } from '@/lib/usePicks'
 import { SHOP, SIRI } from '@/lib/strings'
 import { colors, fontSize, fonts, radius, space } from '@/theme/tokens'
 
@@ -42,6 +44,7 @@ import {
   buildSectionView,
   buildView,
   dueText,
+  followList,
   forWhat,
   moveBefore,
   pantrySummary,
@@ -52,27 +55,8 @@ import {
   validSelection,
   type ShopGroup,
 } from './model'
-import { dropIndex, handleWeb, useDragRow } from './useDragRow'
-
-/** A list of ids remembered on this device; none means everything. */
-function usePicks(key: string): [string[], (next: string[]) => void] {
-  const [sel, setSel] = useState<string[]>(() => {
-    try {
-      const v = JSON.parse(storage.get(key) ?? '[]')
-      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
-    } catch {
-      return []
-    }
-  })
-  const set = useCallback(
-    (next: string[]) => {
-      setSel(next)
-      storage.set(key, next.length ? JSON.stringify(next) : null)
-    },
-    [key],
-  )
-  return [sel, set]
-}
+import { handleWeb, useDragRow } from './useDragRow'
+import { useReorder } from './useReorder'
 
 /** A question shown on a row after it moved: "always?" or "stop putting it there?". */
 type Ask = { lineId: string; kind: 'always' | 'forget'; sectionId: string }
@@ -86,6 +70,13 @@ export function ShoppingScreen() {
   const [siri] = useSiriSettings()
   useSiriSyncOnFocus()
   const [storedMeals, setMeals] = usePicks('tavshil.shopping.meals')
+  // Arriving from a meal's or a day's "To buy" link (`meal=a,b`): show just those meals' list, once.
+  const { meal: wantMeal } = useLocalSearchParams<{ meal?: string }>()
+  useEffect(() => {
+    if (!wantMeal) return
+    setMeals(wantMeal.split(',').filter(Boolean))
+    router.setParams({ meal: undefined })
+  }, [wantMeal, setMeals, router])
   const [storedSections, setSections] = usePicks('tavshil.shopping.sections')
   const sectionsQ = useSections()
   const sections = useMemo(() => sectionsQ.data ?? [], [sectionsQ.data])
@@ -100,9 +91,13 @@ export function ShoppingScreen() {
   )
   const picked = selected.length > 0
   const pick = useShopping(selected)
-  const data = picked ? pick.data : all.data
+  const data = useMemo(
+    () => (picked ? pick.data && followList(pick.data, all.data ?? []) : all.data),
+    [picked, pick.data, all.data],
+  )
   const counts = useMemo(() => sectionCounts(data ?? []), [data])
   const [name, setName] = useState('')
+  const addInput = useRevealOnFocus()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [ask, setAsk] = useState<Ask | null>(null)
   const flip = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
@@ -271,8 +266,19 @@ export function ShoppingScreen() {
     })
     setName('')
   }
-  const toggleMeal = (id: string) =>
-    setMeals(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
+  const scopeMeals = useMemo(
+    () =>
+      meals.map((m) => ({
+        ...m,
+        detail: [m.dishes.filter((x) => x !== m.name).join(', '), `${m.count} to buy`]
+          .filter(Boolean)
+          .join('  ·  '),
+      })),
+    [meals],
+  )
+  const addToSection = (sectionId: string, text: string) => {
+    if (text.trim()) add.mutate({ name: text.trim(), sectionId })
+  }
   const toggleSection = (id: string) =>
     setSections(
       pickedSections.includes(id)
@@ -310,13 +316,13 @@ export function ShoppingScreen() {
         ) : null}
       </View>
     ) : null
-  const dateGroup = (g: ShopGroup, reorder: boolean) => (
+  const dateGroup = (g: ShopGroup) => (
     <View key={g.key} style={styles.section}>
       <Text variant="label" accessibilityRole="header" style={styles.heading}>
         {g.title}
         {g.meals ? ` · ${g.meals}` : ''}
       </Text>
-      <Lines lines={g.lines} reorder={reorder} rowProps={rowProps} onMove={moveOver} />
+      <Lines lines={g.lines} reorder rowProps={rowProps} onMove={moveOver} />
     </View>
   )
 
@@ -341,15 +347,15 @@ export function ShoppingScreen() {
           <Loading />
         ) : (
           <View style={styles.page}>
-            <View style={styles.chips} accessibilityRole="menu">
-              {meals.map((m) => (
-                <Pill
-                  key={m.mealId}
-                  label={`${m.name} · ${m.count}`}
-                  selected={selected.includes(m.mealId)}
-                  onPress={() => toggleMeal(m.mealId)}
-                />
-              ))}
+            <MealScope
+              label={SHOP.shoppingFor}
+              title={SHOP.pickMeals}
+              hint={SHOP.pickMealsHint}
+              meals={scopeMeals}
+              selected={selected}
+              onChange={setMeals}
+              today={today}
+            >
               {reminders.supported && !siri.enabled ? (
                 <Pill
                   label={SIRI.shoppingLink}
@@ -357,7 +363,7 @@ export function ShoppingScreen() {
                   onPress={() => router.push('/shopping-settings?focus=siri' as Href)}
                 />
               ) : null}
-            </View>
+            </MealScope>
 
             {bySection ? (
               <View style={styles.chips} accessibilityRole="menu">
@@ -399,10 +405,10 @@ export function ShoppingScreen() {
                     loose={sview.loose}
                     groups={sview.groups}
                     counts={counts}
-                    reorder={!picked}
                     rowProps={rowProps}
                     onReorder={moveOver}
                     onMoveTo={moveTo}
+                    onAdd={addToSection}
                   />
                 ) : null}
                 {fold('later', SHOP.later, sview.later, `${sview.later.length} items`)}
@@ -411,18 +417,13 @@ export function ShoppingScreen() {
               </>
             ) : (
               <>
-                {view.groups.map((g) => dateGroup(g, !picked))}
+                {view.groups.map(dateGroup)}
                 {view.mine.length ? (
                   <View style={styles.section}>
                     <Text variant="label" accessibilityRole="header" style={styles.heading}>
                       Added by you
                     </Text>
-                    <Lines
-                      lines={view.mine}
-                      reorder={!picked}
-                      rowProps={rowProps}
-                      onMove={moveOver}
-                    />
+                    <Lines lines={view.mine} reorder rowProps={rowProps} onMove={moveOver} />
                   </View>
                 ) : null}
                 {fold('pantry', SHOP.pantry, view.pantry, pantrySummary(view.pantry))}
@@ -446,6 +447,8 @@ export function ShoppingScreen() {
                   onChangeText={setName}
                   placeholder="e.g. Tin foil"
                   onSubmitEditing={submit}
+                  inputRef={addInput.ref}
+                  onFocus={addInput.onFocus}
                 />
               </View>
               <Button
@@ -527,6 +530,42 @@ function UndoBar({ text, action, onUndo }: { text: string; action: string; onUnd
           <Button label={action} variant="ghost" small onPress={onUndo} />
         </View>
       </View>
+    </View>
+  )
+}
+
+/** The last row of a section: type an item, Return, and it is in that section; the field stays for the next. */
+function SectionAdd({
+  section,
+  divider,
+  onAdd,
+}: {
+  section: string
+  divider: boolean
+  onAdd: (name: string) => void
+}) {
+  const [text, setText] = useState('')
+  const reveal = useRevealOnFocus()
+  const submit = () => {
+    if (text.trim()) onAdd(text)
+    setText('')
+  }
+  return (
+    <View style={[styles.sectionAdd, divider && styles.divider]}>
+      <Icon name="plus" size={16} color={colors.muted} />
+      <TextInput
+        ref={reveal.ref}
+        onFocus={reveal.onFocus}
+        accessibilityLabel={SHOP.addTo(section)}
+        placeholder={SHOP.addTo(section)}
+        placeholderTextColor={colors.muted}
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={submit}
+        blurOnSubmit={false}
+        returnKeyType="done"
+        style={styles.sectionAddInput}
+      />
     </View>
   )
 }
@@ -616,17 +655,6 @@ interface RowProps {
   onChoose?: (sectionId: string | null) => void
 }
 
-/** How far a row steps aside (up or down one row) while `held` is dragged from `from` to `to`. */
-function shiftFor(index: number, held: { from: number; to: number; h: number } | null): number {
-  if (!held || index === held.from) return 0
-  if (held.from < held.to && index > held.from && index <= held.to) return -held.h
-  if (held.from > held.to && index >= held.to && index < held.from) return held.h
-  return 0
-}
-
-/** The row being dragged in a list: where it started, where it would land, how tall. */
-type Held = { from: number; to: number; h: number } | null
-
 /** One white group of lines; the handle on each moves it within the group. */
 function Lines({
   lines,
@@ -639,28 +667,34 @@ function Lines({
   rowProps: (l: ShoppingLine) => RowProps
   onMove: (id: string, target: string) => void
 }) {
-  const [held, setHeld] = useState<Held>(null)
+  const ids = lines.map((l) => l.id)
+  const re = useReorder([{ block: '', ids }])
+  const held = re.held !== null && ids.includes(re.held)
   return (
-    <View style={styles.group}>
+    <View style={[styles.group, held && styles.groupOpen]}>
       {lines.map((l, i) => (
-        <Line
+        <View
           key={l.id}
-          {...rowProps(l)}
-          last={i === lines.length - 1}
-          shift={shiftFor(i, held)}
-          snap={held === null}
-          onDrag={(dy, h) =>
-            setHeld(dy === null ? null : { from: i, to: dropIndex(i, lines.length, dy, h), h })
-          }
-          onDrop={
-            reorder
-              ? (dy, h) => {
-                  const to = dropIndex(i, lines.length, dy, h)
-                  if (to !== i) onMove(l.id, lines[to].id)
-                }
-              : undefined
-          }
-        />
+          collapsable={false}
+          style={re.held === l.id ? styles.heldRow : undefined}
+          ref={re.rowRef(l.id)}
+        >
+          <Line
+            {...rowProps(l)}
+            last={i === lines.length - 1}
+            canDrag={reorder}
+            slide={re.slide(l.id)}
+            lift={re.held === l.id ? re.lift : undefined}
+            onMove={(dy) => re.move(l.id, reorder ? ids : [l.id], dy)}
+            onCancel={re.cancel}
+            onDrop={() => {
+              const target = re.target()
+              if (!target || target === l.id) return re.cancel()
+              re.drop()
+              onMove(l.id, target)
+            }}
+          />
+        </View>
       ))}
     </View>
   )
@@ -674,62 +708,69 @@ function SectionedLines({
   loose,
   groups,
   counts,
-  reorder,
   rowProps,
   onReorder,
   onMoveTo,
+  onAdd,
 }: {
   loose: ShoppingLine[]
   groups: { section: Section; lines: ShoppingLine[] }[]
   counts: Map<string, number>
-  reorder: boolean
   rowProps: (l: ShoppingLine) => RowProps
   onReorder: (id: string, target: string) => void
   onMoveTo: (line: ShoppingLine, to: string | null) => void
+  onAdd: (sectionId: string, name: string) => void
 }) {
-  // Measured when a row is dropped, not from layout: on the web a block that only moves (a line left
-  // the one above it) reports no new layout.
-  const blocks = useRef(new Map<string, View | null>())
-  const rows = useRef(new Map<string, View | null>())
-  // The section a line is held in: lifted above the others and unclipped, so the line can leave it.
-  const [lifted, setLifted] = useState<string | null>(null)
-  const [held, setHeld] = useState<Held>(null)
   const parts: { key: string; section: string | null; lines: ShoppingLine[] }[] = [
     ...(loose.length ? [{ key: 'loose', section: null, lines: loose }] : []),
     ...groups.map((g) => ({ key: g.section.id, section: g.section.id, lines: g.lines })),
   ]
-  const box = (v: View | null | undefined) =>
-    new Promise<{ y: number; h: number } | null>((done) =>
-      v ? v.measureInWindow((_x, y, _w, h) => done({ y, h })) : done(null),
-    )
-  const drop = async (line: ShoppingLine, from: string, pageY: number) => {
-    const boxes = await Promise.all(parts.map((p) => box(blocks.current.get(p.key))))
+  const re = useReorder(parts.map((p) => ({ block: p.key, ids: p.lines.map((l) => l.id) })))
+  const drop = (line: ShoppingLine, from: string, pageY: number) => {
     // The block the finger let go over (above the first: the first; below the last: the last).
     let at = 0
-    boxes.forEach((b, i) => {
-      if (b && pageY >= b.y) at = i
+    parts.forEach((p, i) => {
+      const b = re.blockBox(p.key)
+      if (b && pageY >= b.top) at = i
     })
-    const target = parts[at]
+    const part = parts[at]
+    if (part.key === from) {
+      const target = re.target()
+      if (!target || target === line.id) return re.cancel()
+      re.drop()
+      onReorder(line.id, target)
+      return
+    }
+    // Into no section, a line with one of its own stays put: it is only asked about.
+    if (part.section === null && !line.sectionOnce) {
+      re.cancel()
+      onMoveTo(line, null)
+      return
+    }
     // The line it was let go over, to keep the order.
-    const lineBoxes = await Promise.all(target.lines.map((l) => box(rows.current.get(l.id))))
-    const over = target.lines.find((l, i) => {
-      const b = lineBoxes[i]
-      return l.id !== line.id && b && pageY >= b.y && pageY < b.y + b.h
+    const over = part.lines.find((l) => {
+      const b = re.rowBox(l.id)
+      return b && pageY >= b.top && pageY < b.top + b.height
     })
+    re.drop()
     if (over) onReorder(line.id, over.id)
-    if (target.key !== from) onMoveTo(line, target.section)
+    onMoveTo(line, part.section)
   }
   return (
     <View style={styles.page}>
       {parts.map((p) => {
         const s = groups.find((g) => g.section.id === p.section)?.section
+        // The section the held line is in: above the others and unclipped, so the line can leave it.
+        const lifted = p.lines.some((l) => l.id === re.held)
         return (
-          <View
+          <Animated.View
             key={p.key}
-            style={[styles.section, lifted === p.key && styles.lifted]}
-            ref={(v) => {
-              blocks.current.set(p.key, v)
-            }}
+            style={[
+              styles.section,
+              lifted && styles.lifted,
+              { transform: [{ translateY: re.slide(p.key) }] },
+            ]}
+            ref={re.blockRef(p.key)}
           >
             {s ? (
               <Text variant="label" accessibilityRole="header" style={styles.heading}>
@@ -737,36 +778,35 @@ function SectionedLines({
               </Text>
             ) : null}
             <View
-              style={[
-                styles.group,
-                !p.lines.length && styles.dropZone,
-                lifted === p.key && styles.groupOpen,
-              ]}
+              style={[styles.group, !p.lines.length && styles.dropZone, lifted && styles.groupOpen]}
             >
               {p.lines.length ? (
                 p.lines.map((l, i) => (
                   <View
                     key={l.id}
-                    ref={(v) => {
-                      rows.current.set(l.id, v)
-                    }}
+                    // Measured on drop: a view with no styles of its own is flattened away natively.
+                    collapsable={false}
+                    // The held row's wrapper sits above the rows after it: its own zIndex only counts inside it.
+                    style={re.held === l.id ? styles.heldRow : undefined}
+                    ref={re.rowRef(l.id)}
                   >
                     <Line
                       {...rowProps(l)}
                       // Under its section's heading the tag would only repeat it; the handle still opens the picker.
                       section={s ? undefined : rowProps(l).section}
                       last={i === p.lines.length - 1}
-                      shift={lifted === p.key ? shiftFor(i, held) : 0}
-                      snap={held === null}
-                      onDrag={(dy, h) => {
-                        setLifted((k) => (dy !== null ? p.key : k === p.key ? null : k))
-                        setHeld(
-                          dy === null
-                            ? null
-                            : { from: i, to: dropIndex(i, p.lines.length, dy, h), h },
+                      canDrag
+                      slide={re.slide(l.id)}
+                      lift={re.held === l.id ? re.lift : undefined}
+                      onMove={(dy) =>
+                        re.move(
+                          l.id,
+                          p.lines.map((x) => x.id),
+                          dy,
                         )
-                      }}
-                      onDrop={reorder ? (_dy, _h, y) => void drop(l, p.key, y) : undefined}
+                      }
+                      onCancel={re.cancel}
+                      onDrop={(pageY) => drop(l, p.key, pageY)}
                     />
                   </View>
                 ))
@@ -775,8 +815,15 @@ function SectionedLines({
                   {SHOP.sectionEmpty}
                 </Text>
               )}
+              {s ? (
+                <SectionAdd
+                  section={s.name}
+                  divider={p.lines.length > 0}
+                  onAdd={(n) => onAdd(s.id, n)}
+                />
+              ) : null}
             </View>
-          </View>
+          </Animated.View>
         )
       })}
     </View>
@@ -789,23 +836,27 @@ function Line({
   due,
   last,
   onCheck,
+  canDrag,
+  slide,
+  lift,
+  onMove,
+  onCancel,
   onDrop,
-  onDrag,
-  shift = 0,
-  snap = false,
   section,
   sections,
   noneOption,
   onChoose,
 }: RowProps & {
   last: boolean
-  onDrop?: (dy: number, height: number, pageY: number) => void
-  /** Told how far the row is held from its place, and null when put down. */
-  onDrag?: (dy: number | null, height: number) => void
-  /** How far to step aside for a row being dragged past. */
-  shift?: number
-  /** Nothing is held: put the row in place at once, as the list may be re-sorted under it. */
-  snap?: boolean
+  /** It can be dropped in another place; without this only its sections (if any) open from the handle. */
+  canDrag: boolean
+  /** How far it is drawn from its place (see `useReorder`). */
+  slide: Animated.Value
+  /** Set while it is held or settling: 1 held, 0 down. */
+  lift?: Animated.Value
+  onMove: (dy: number) => void
+  onCancel: () => void
+  onDrop: (pageY: number) => void
 }) {
   const [choosing, setChoosing] = useState(false)
   const openedAt = useRef(0)
@@ -814,31 +865,12 @@ function Line({
     openedAt.current = Date.now()
     setChoosing(true)
   }
-  const drag = useDragRow(onDrop, onChoose && Platform.OS !== 'web' ? openPicker : undefined)
-  const dragging = drag.dy !== null
-  useEffect(() => {
-    onDrag?.(drag.dy, drag.height)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drag.dy === null ? null : Math.round((drag.dy ?? 0) / Math.max(1, drag.height / 2))])
-  useEffect(() => () => onDrag?.(null, 0), []) // eslint-disable-line react-hooks/exhaustive-deps
-  const slide = useRef(new Animated.Value(0)).current
-  // The held row follows the finger through the same animated value: once a native animation has run
-  // on a view, a plain transform swapped in later is ignored, so the row would not move when dragged.
-  useEffect(() => {
-    if (dragging) {
-      slide.setValue(drag.dy ?? 0)
-      return
-    }
-    if (snap) {
-      slide.setValue(shift)
-      return
-    }
-    Animated.timing(slide, {
-      toValue: shift,
-      duration: 160,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start()
-  }, [shift, snap, slide, dragging, drag.dy])
+  const drag = useDragRow({
+    onMove,
+    onCancel,
+    onDrop,
+    onTap: onChoose && Platform.OS !== 'web' ? openPicker : undefined,
+  })
   const why = forWhat(line, picked)
   const amount = amountText(line)
   const choose = (id: string | null) => {
@@ -853,9 +885,13 @@ function Line({
         styles.row,
         !last && styles.sep,
         { transform: [{ translateY: slide }] },
-        dragging && { zIndex: 10, backgroundColor: colors.subtle },
+        lift && {
+          backgroundColor: lift.interpolate({
+            inputRange: [0, 1],
+            outputRange: [colors.surface, colors.subtle],
+          }),
+        },
       ]}
-      onLayout={drag.onLayout}
     >
       <View style={styles.rowTop}>
         <Checkbox label={`Bought ${line.name}`} checked={line.checked} onChange={onCheck} />
@@ -899,11 +935,13 @@ function Line({
             </Pressable>
           ) : null}
         </View>
-        {onDrop || onChoose ? (
+        {canDrag || onChoose ? (
           <View
             {...drag.handlers}
             // On the web a plain click opens the picker even if the drag handler never reports a tap.
-            {...(Platform.OS === 'web' && onChoose ? ({ onClick: openPicker } as object) : {})}
+            {...(Platform.OS === 'web' && onChoose
+              ? ({ onClick: () => !drag.justDragged() && openPicker() } as object)
+              : {})}
             accessibilityRole="button"
             accessibilityLabel={
               onChoose
@@ -948,8 +986,24 @@ function Line({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  heldRow: { zIndex: 10 },
   page: { gap: space.lg },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  sectionAdd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    minHeight: 48,
+  },
+  divider: { borderTopWidth: 1, borderTopColor: colors.separator },
+  sectionAddInput: {
+    flex: 1,
+    paddingVertical: space.sm,
+    fontFamily: fonts.body,
+    fontSize: fontSize.md,
+    color: colors.ink,
+  },
   chip: {
     minHeight: 44,
     minWidth: 44,

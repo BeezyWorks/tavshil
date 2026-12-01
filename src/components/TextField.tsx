@@ -10,13 +10,16 @@ interface Props extends Omit<TextInputProps, 'style'> {
   hint?: string
   /** Makes it a multi-line box this many lines tall. */
   lines?: number
+  /** For code that needs the input itself (to scroll it clear of the keyboard). */
+  inputRef?: React.Ref<TextInput>
 }
 
-export function TextField({ label, hint, lines, accessibilityLabel, ...rest }: Props) {
+export function TextField({ label, hint, lines, accessibilityLabel, inputRef, ...rest }: Props) {
   return (
     <View style={styles.wrap}>
       {label ? <Text variant="label">{label}</Text> : null}
       <TextInput
+        ref={inputRef}
         accessibilityLabel={accessibilityLabel ?? label ?? rest.placeholder}
         placeholderTextColor={colors.muted}
         multiline={lines ? true : rest.multiline}

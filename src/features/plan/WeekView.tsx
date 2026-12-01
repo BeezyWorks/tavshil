@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react'
+import Animated, { LinearTransition } from 'react-native-reanimated'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { Card, Loading, Text, useLayout } from '@/components'
@@ -18,6 +19,14 @@ import {
   runMealLabels,
   type Segment,
 } from './model'
+import {
+  DragProvider,
+  dragSwallowsPress,
+  isWeeknightDinner,
+  useDragging,
+  useDropZone,
+  useLifted,
+} from './drag'
 import { Pager } from './Pager'
 import { usePlanCtx } from './PlanContext'
 import { rangeLabel, type Go, type HeaderProps } from './PlanHeader'
@@ -54,18 +63,20 @@ export function WeekBody({ week, go }: { week?: ISODate; go: Go }) {
     )
   if (!view) return <Loading />
   return (
-    <Pager
-      index={weekIndex(view.from)}
-      onPage={(d) => go({ week: addDays(view.from, 7 * d) })}
-      renderPage={(i) => (
-        <WeekPage
-          from={addDays(view.from, 7 * (i - weekIndex(view.from)))}
-          fallback={i === weekIndex(view.from) ? view : undefined}
-          wide={wide}
-          prep={prep.data ?? []}
-        />
-      )}
-    />
+    <DragProvider>
+      <Pager
+        index={weekIndex(view.from)}
+        onPage={(d) => go({ week: addDays(view.from, 7 * d) })}
+        renderPage={(i) => (
+          <WeekPage
+            from={addDays(view.from, 7 * (i - weekIndex(view.from)))}
+            fallback={i === weekIndex(view.from) ? view : undefined}
+            wide={wide}
+            prep={prep.data ?? []}
+          />
+        )}
+      />
+    </DragProvider>
   )
 }
 
@@ -95,6 +106,7 @@ function WeekPage({
 function PhoneWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
   const segs = useMemo(() => buildSegments(view.days, view.runs), [view])
   const labels = useMemo(() => runMealLabels(view.runs), [view.runs])
+  const dragging = useDragging()
   // Consecutive plain days share one white group.
   const blocks: (
     { kind: 'days'; days: WeekDay[] } | { kind: 'run'; seg: Extract<Segment, { kind: 'run' }> }
@@ -111,7 +123,7 @@ function PhoneWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
     <View style={styles.phone}>
       {blocks.map((b, i) =>
         b.kind === 'days' ? (
-          <View key={i} style={styles.group}>
+          <DayGroup key={i} days={b.days} dragging={dragging}>
             {b.days.map((d, j) => (
               <PhoneDay
                 key={d.date}
@@ -122,12 +134,40 @@ function PhoneWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
                 view={view}
               />
             ))}
-          </View>
+          </DayGroup>
         ) : (
           <RunSection key={b.seg.run.key + i} seg={b.seg} view={view} />
         ),
       )}
     </View>
+  )
+}
+
+/** The weeknight dinner already on a day, which a dropped dinner trades places with. */
+const dinnerOf = (day: WeekDay) => day.meals.find(isWeeknightDinner)?.id ?? null
+
+/** A night takes a dropped dinner unless it is a holy day or its dinner is a holy-day meal. */
+const canTake = (day: WeekDay) =>
+  !day.eve && !day.holyDay && day.meals.filter((m) => m.slot === 'dinner').every(isWeeknightDinner)
+
+/** One white group of days. While a dinner travels it stops clipping, and rises above the groups after it. */
+function DayGroup({
+  days,
+  dragging,
+  children,
+}: {
+  days: WeekDay[]
+  dragging: boolean
+  children: React.ReactNode
+}) {
+  const lifted = useLifted(days.map((d) => d.date))
+  return (
+    <Animated.View
+      layout={LinearTransition.duration(160)}
+      style={[styles.group, dragging && { overflow: 'visible' }, lifted && { zIndex: 20 }]}
+    >
+      {children}
+    </Animated.View>
   )
 }
 
@@ -155,10 +195,21 @@ function PhoneDay({
       ? tasks.map((t) => t.time).sort((a, b) => (clockMinutes(a) ?? 0) - (clockMinutes(b) ?? 0))[0]
       : ''
   const today = day.date === view.today
+  const { ref, overlay } = useDropZone(day.date, canTake(day), dinnerOf(day))
+  const lifted = useLifted(day.date)
   return (
     <>
       {first ? null : <View style={styles.hair} />}
-      <View style={[styles.dayRow, today && { backgroundColor: colors.todayTint }]}>
+      <Animated.View
+        ref={ref as never}
+        layout={LinearTransition.duration(160)}
+        style={[
+          styles.dayRow,
+          today && { backgroundColor: colors.todayTint },
+          lifted && { zIndex: 20 },
+        ]}
+      >
+        {overlay}
         <View style={styles.date}>
           <Text style={styles.dow}>{weekdayName(day.date, true)}</Text>
           <Text style={[styles.num, today && { color: colors.accent }]}>{dayNum(day.date)}</Text>
@@ -191,7 +242,7 @@ function PhoneDay({
           ) : null}
         </View>
         <PlusButton date={day.date} />
-      </View>
+      </Animated.View>
     </>
   )
 }
@@ -247,8 +298,9 @@ function RunSection({ seg, view }: { seg: Extract<Segment, { kind: 'run' }>; vie
 
 function WideWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
   const labels = useMemo(() => runMealLabels(view.runs), [view.runs])
+  const dragging = useDragging()
   return (
-    <View style={styles.grid}>
+    <View style={[styles.grid, dragging && { overflow: 'visible' }]}>
       {view.days.map((d, i) => (
         <Column
           key={d.date}
@@ -290,22 +342,29 @@ function Column({
   ]
     .filter(Boolean)
     .join(' · ')
+  const { ref, overlay } = useDropZone(day.date, canTake(day), dinnerOf(day))
+  const lifted = useLifted(day.date)
   const tint = today ? colors.todayTint : holy ? colors.holyTint : undefined
   const accent = today ? colors.accent : holy ? colors.info : undefined
   return (
     // The whole column picks the day for the panel beside the week; its meals and "+ Meal" keep their own taps.
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={`${weekdayName(day.date)} ${dayNum(day.date)}: show the day's prep`}
       accessibilityState={{ selected: on }}
-      onPress={() => selectDay(day.date)}
+      onPress={() => {
+        if (!dragSwallowsPress()) selectDay(day.date)
+      }}
       style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.column,
         !last && styles.columnRule,
         tint && { backgroundColor: tint },
         hovered && !on && styles.columnHover,
+        lifted && { zIndex: 20 },
       ]}
     >
+      {overlay}
       {on ? <View pointerEvents="none" style={styles.columnOn} /> : null}
       <View>
         <Text

@@ -14,7 +14,6 @@ export interface Selection {
   slot: DaySlot
   /** Null while the slot is empty. */
   meal: MealCard | null
-  change: boolean
 }
 
 interface Ctx {
@@ -31,7 +30,6 @@ interface Ctx {
   /** Friday night / erev Yom Tov: the evening belongs to the holy day. */
   openEve: (eve: NonNullable<WeekDay['eve']>) => void
   close: () => void
-  setChange: (on: boolean) => void
 }
 
 const PlanCtx = createContext<Ctx | null>(null)
@@ -96,10 +94,9 @@ export function PlanProvider({
       openMeal: (meal) => {
         const tap = tapOf(meal)
         if (tap.kind === 'hosted') return router.push(hostedHref(tap.key) as Href)
-        if (tap.kind === 'recipe') return router.push(recipeHref(tap.recipeId, meal) as Href)
-        setSelected({ date: meal.date, slot: meal.slot, meal, change: !meal.dishes?.length })
+        setSelected({ date: meal.date, slot: meal.slot, meal })
       },
-      addMeal: (date, slot = 'dinner') => setSelected({ date, slot, meal: null, change: false }),
+      addMeal: (date, slot = 'dinner') => setSelected({ date, slot, meal: null }),
       openEve: async (eve) => {
         if (eve.meal) return router.push(hostedHref(eve.meal.hostedKey) as Href)
         const r = await ensure.mutateAsync({
@@ -110,7 +107,6 @@ export function PlanProvider({
         router.push(wizardHref(r.mealId) as Href)
       },
       close: () => setSelected(null),
-      setChange: (on) => setSelected(selected ? { ...selected, change: on } : null),
     }),
     [today, selected, setSelected, day, setDay, router, ensure],
   )

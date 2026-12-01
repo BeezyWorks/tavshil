@@ -16,6 +16,12 @@ export const USE_MOCK = process.env.EXPO_PUBLIC_USE_MOCK === '1'
 /** Local development only: "continue as a dev user" (the local worker needs `DEV_AUTH=1`). */
 export const DEV_AUTH = __DEV__ && process.env.EXPO_PUBLIC_DEV_AUTH !== '0'
 
+/**
+ * Local development only: sign in as this dev user on launch (`EXPO_PUBLIC_DEV_USER=Dev`), for a simulator or an
+ * agent that cannot tap "Continue as a dev user". Needs the same `DEV_AUTH` as above.
+ */
+export const DEV_USER = DEV_AUTH ? process.env.EXPO_PUBLIC_DEV_USER?.trim() || undefined : undefined
+
 /** The public site, for the Connect-your-AI instructions. */
 export const SITE_URL = 'https://tavshil.baderech.app'
 export const MCP_URL = `${SITE_URL}/mcp`

@@ -154,16 +154,22 @@ export function buyCounts(lines: ShoppingLine[] | undefined, today: ISODate): Bu
   return { today: now, by: { date, count: later.filter((l) => l.buyBy! <= date).length } }
 }
 
-/** What one meal still needs from the shop: its own amounts, and the earliest buy-by. */
-export function mealShopping(lines: ShoppingLine[] | undefined, mealId: string) {
-  const mine = toBuy(lines).filter((l) => l.meals.some((m) => m.mealId === mealId))
+/** What some meals still need from the shop: each meal's own amounts, and the earliest buy-by. */
+export function mealsShopping(lines: ShoppingLine[] | undefined, mealIds: string[]) {
+  const mine = toBuy(lines).filter((l) => l.meals.some((m) => mealIds.includes(m.mealId)))
   const items = mine.map((l) => {
-    const amount = l.meals.find((m) => m.mealId === mealId)?.amount ?? ''
-    return { name: l.name, amount: amount && amount !== 'as needed' ? amount : '' }
+    const amounts = l.meals
+      .filter((m) => mealIds.includes(m.mealId) && m.amount && m.amount !== 'as needed')
+      .map((m) => m.amount)
+    return { name: l.name, amount: amounts.length === 1 ? amounts[0] : '' }
   })
   const dates = mine.map((l) => l.buyBy).filter((d): d is ISODate => !!d)
   return { items, buyBy: dates.length ? dates.sort()[0] : null }
 }
+
+/** What one meal still needs from the shop. */
+export const mealShopping = (lines: ShoppingLine[] | undefined, mealId: string) =>
+  mealsShopping(lines, [mealId])
 
 /** `Eggs 8 · feta 200 g · pita 6`, with a `+3 more` tail. */
 export function buyLine(items: { name: string; amount: string }[], max = 4): string {
@@ -210,13 +216,11 @@ export function mealTitle(meal: Pick<MealCard, 'date' | 'slotLabel' | 'name'>, t
 export const dayLabel = (date: ISODate) => `${weekdayName(date, true)} ${Number(date.slice(8))}`
 
 /** Where a meal tap goes: straight to its recipe, a panel, or the hosted page. */
-export type MealTap =
-  { kind: 'recipe'; recipeId: string } | { kind: 'panel' } | { kind: 'hosted'; key: string }
+export type MealTap = { kind: 'panel' } | { kind: 'hosted'; key: string }
 
+/** Hosted meals open their page; every other meal opens the meal panel (dishes link on to recipes). */
 export function tapOf(meal: MealCard): MealTap {
   if (meal.hosted) return { kind: 'hosted', key: meal.hostedKey }
-  if (meal.dishes?.length === 1 && meal.dishes[0].recipeId)
-    return { kind: 'recipe', recipeId: meal.dishes[0].recipeId }
   return { kind: 'panel' }
 }
 

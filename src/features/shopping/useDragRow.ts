@@ -1,24 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
-import { Dimensions, PanResponder, Platform, type LayoutChangeEvent } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { Dimensions, PanResponder, Platform } from 'react-native'
 
 import { useDragScroll } from '@/components/Screen'
 
-/**
- * Drag a row by its handle. While held the row follows the finger (`dy`); on release `onDrop` gets
- * how far it moved, the row's height and where the finger let go (`pageY`, in the window), and the
- * list decides where that lands.
- */
-export function useDragRow(
-  onDrop?: (dy: number, height: number, pageY: number) => void,
+interface DragHandlers {
+  /** Held, `dy` from its place (the finger's travel plus how far the page scrolled). 0 when grabbed. */
+  onMove: (dy: number) => void
+  /** Let go after moving, with the finger at `pageY` in the window. */
+  onDrop: (pageY: number) => void
+  /** Let go without moving, or the drag was taken away. */
+  onCancel: () => void
   /** A tap on the handle that did not move the row. */
-  onTap?: () => void,
-) {
-  const [dy, setDy] = useState<number | null>(null)
-  const height = useRef(56)
-  const latest = useRef(onDrop)
-  latest.current = onDrop
-  const tap = useRef(onTap)
-  tap.current = onTap
+  onTap?: () => void
+}
+
+/** Drag a row by its handle. What the row looks like meanwhile is the list's (`useReorder`). */
+export function useDragRow(on: DragHandlers) {
+  const latest = useRef(on)
+  latest.current = on
+  // When a drag last ended: the click the browser sends after the mouse comes up is not a tap.
+  const endedAt = useRef(0)
   const page = useDragScroll()
   const pageRef = useRef(page)
   pageRef.current = page
@@ -30,13 +31,21 @@ export function useDragRow(
     start: 0,
     timer: null as ReturnType<typeof setInterval> | null,
   })
-  const show = () => setDy(held.current.dy + pageRef.current.offset() - held.current.start)
+  const show = () =>
+    latest.current.onMove(held.current.dy + pageRef.current.offset() - held.current.start)
   const stop = () => {
     if (held.current.timer) clearInterval(held.current.timer)
     held.current.timer = null
     pageRef.current.lock(false)
   }
-  useEffect(() => stop, [])
+  useEffect(
+    () => () => {
+      // Gone while held (not: moved to another section by its own drop).
+      if (held.current.timer) latest.current.onCancel()
+      stop()
+    },
+    [],
+  )
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -63,7 +72,7 @@ export function useDragRow(
           pageRef.current.scrollTo(pageRef.current.offset() + step)
           show()
         }, 16)
-        setDy(0)
+        latest.current.onMove(0)
       },
       onPanResponderMove: (_, g) => {
         held.current.dy = g.dy
@@ -73,34 +82,27 @@ export function useDragRow(
       },
       onPanResponderRelease: (_, g) => {
         stop()
-        setDy(null)
-        // A press that never moved is a tap, whatever the gesture reports for it.
-        if (!held.current.moved && tap.current) return tap.current()
-        // On the web a press with no move is the click's, which the handle handles itself.
-        if (!held.current.moved && Platform.OS === 'web') return
-        latest.current?.(g.dy, height.current, g.moveY || held.current.moveY)
+        if (held.current.moved) {
+          endedAt.current = Date.now()
+          latest.current.onDrop(g.moveY || held.current.moveY)
+          return
+        }
+        latest.current.onCancel()
+        // A press that never moved is a tap (on the web the click's, which the handle handles itself).
+        latest.current.onTap?.()
       },
       onPanResponderTerminate: () => {
         stop()
-        setDy(null)
+        latest.current.onCancel()
       },
     }),
   ).current
   return {
-    /** How far the row is held from its place; null when not dragging. */
-    dy,
-    /** The row's own height, for the rows around it to make room. */
-    height: height.current,
     handlers: pan.panHandlers,
-    onLayout: (e: LayoutChangeEvent) => {
-      height.current = e.nativeEvent.layout.height
-    },
+    /** True just after a drag ended, so the click that follows it can be ignored. */
+    justDragged: () => Date.now() - endedAt.current < 400,
   }
 }
-
-/** The index a row dropped `dy` away lands on, in a list of `count` rows about `height` tall. */
-export const dropIndex = (index: number, count: number, dy: number, height: number): number =>
-  Math.max(0, Math.min(count - 1, index + Math.round(dy / height)))
 
 /** Web: the handle shows a grab cursor and does not scroll or select text. */
 export const handleWeb =

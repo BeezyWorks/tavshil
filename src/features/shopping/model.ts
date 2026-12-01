@@ -8,6 +8,8 @@ export interface ShopMeal {
   date: ISODate
   /** Lines still to buy for it. */
   count: number
+  /** The dishes that still need something bought, for the second line of its row. */
+  dishes: string[]
 }
 
 /** A run of lines that share a buy-by day. */
@@ -41,8 +43,17 @@ export function shopMeals(lines: ShoppingLine[]): ShopMeal[] {
   const byId = new Map<string, ShopMeal>()
   for (const l of lines)
     for (const m of l.meals) {
-      const cur = byId.get(m.mealId) ?? { mealId: m.mealId, name: m.name, date: m.date, count: 0 }
-      if (!l.checked) cur.count++
+      const cur = byId.get(m.mealId) ?? {
+        mealId: m.mealId,
+        name: m.name,
+        date: m.date,
+        count: 0,
+        dishes: [],
+      }
+      if (!l.checked) {
+        cur.count++
+        for (const d of m.dishes) if (!cur.dishes.includes(d)) cur.dishes.push(d)
+      }
       byId.set(m.mealId, cur)
     }
   return [...byId.values()]
@@ -163,6 +174,43 @@ export function moveBefore(ids: string[], id: string, targetId: string): string[
   // Dragging down lands after the target, up lands before it.
   out.splice(from < ids.indexOf(targetId) ? to + 1 : to, 0, id)
   return out
+}
+
+/**
+ * Where a row dragged `dy` from its place lands in a list of rows of these heights: past each row whose
+ * middle its leading edge has crossed.
+ */
+export function gapIndex(heights: number[], from: number, dy: number): number {
+  let to = from
+  let passed = 0
+  if (dy > 0)
+    for (let i = from + 1; i < heights.length && dy > passed + heights[i] / 2; i++) {
+      passed += heights[i]
+      to = i
+    }
+  else
+    for (let i = from - 1; i >= 0 && -dy > passed + heights[i] / 2; i--) {
+      passed += heights[i]
+      to = i
+    }
+  return to
+}
+
+/**
+ * The list for picked meals, in the whole list's order and with its sections: reordering a line or
+ * moving it to a section changes the whole list, and the picked view (cached on its own) follows at once.
+ */
+export function followList(lines: ShoppingLine[], all: ShoppingLine[]): ShoppingLine[] {
+  const at = new Map(all.map((l, i) => [l.id, i]))
+  const rank = (l: ShoppingLine) => at.get(l.id) ?? all.length
+  return lines
+    .map((l) => {
+      const whole = all[rank(l)]
+      if (!whole) return l
+      const { sectionId, sectionAssigned, sectionOnce } = whole
+      return { ...l, sectionId, sectionAssigned, sectionOnce }
+    })
+    .sort((a, b) => rank(a) - rank(b))
 }
 
 // ---- Sections ----

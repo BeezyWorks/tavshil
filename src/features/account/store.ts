@@ -3,7 +3,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 
-import { AUTH_URL, DEV_AUTH, USE_MOCK } from '@/lib/config'
+import { AUTH_URL, DEV_AUTH, DEV_USER, USE_MOCK } from '@/lib/config'
 
 import { tokenStore, userStore } from './tokens'
 
@@ -98,6 +98,7 @@ async function auth(path: string, body?: unknown) {
 export async function refreshAccount(): Promise<void> {
   if (USE_MOCK) return
   const token = tokenStore.get()
+  if (!token && DEV_USER) return signInDev(DEV_USER)
   if (!token) return set({ status: 'signedOut', user: null })
   if (DEV_AUTH && token.startsWith('dev-')) {
     return set({

@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router'
 import React, { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import { Button, Card, Loading, Screen, SectionHeader, Text, TextField } from '@/components'
 import { Icon } from '@/components/Icon'
@@ -12,7 +12,8 @@ import { NAV, SHOP } from '@/lib/strings'
 import { colors, radius, space } from '@/theme/tokens'
 
 import { moveBefore } from './model'
-import { dropIndex, handleWeb, useDragRow } from './useDragRow'
+import { handleWeb, useDragRow } from './useDragRow'
+import { useReorder } from './useReorder'
 
 /** Sections and Siri, behind the gear on the shopping list. `?focus=siri` scrolls to Siri. */
 export function ShoppingSettingsScreen() {
@@ -61,14 +62,13 @@ function SectionsCard({ sections }: { sections: Section[] }) {
     addSection.mutate(name.trim())
     setName('')
   }
-  const move = (i: number, dy: number, h: number) => {
-    const to = dropIndex(i, shown.length, dy, h)
-    if (to === i) return
-    const ids = moveBefore(
-      shown.map((s) => s.id),
-      shown[i].id,
-      shown[to].id,
-    )
+  const shownIds = shown.map((s) => s.id)
+  const re = useReorder([{ block: '', ids: shownIds }])
+  const move = (id: string) => {
+    const target = re.target()
+    if (!target || target === id) return re.cancel()
+    const ids = moveBefore(shownIds, id, target)
+    re.drop()
     setOrder(ids)
     reorder.mutate(ids)
   }
@@ -78,12 +78,23 @@ function SectionsCard({ sections }: { sections: Section[] }) {
       {shown.length ? (
         <View style={styles.group}>
           {shown.map((s, i) => (
-            <SectionRow
+            <View
               key={s.id}
-              section={s}
-              last={i === shown.length - 1}
-              onDrop={shown.length > 1 ? (dy, h) => move(i, dy, h) : undefined}
-            />
+              collapsable={false}
+              style={re.held === s.id ? styles.lifted : undefined}
+              ref={re.rowRef(s.id)}
+            >
+              <SectionRow
+                section={s}
+                last={i === shown.length - 1}
+                canDrag={shown.length > 1}
+                slide={re.slide(s.id)}
+                lift={re.held === s.id ? re.lift : undefined}
+                onMove={(dy) => re.move(s.id, shownIds, dy)}
+                onCancel={re.cancel}
+                onDrop={() => move(s.id)}
+              />
+            </View>
           ))}
         </View>
       ) : null}
@@ -114,14 +125,25 @@ function SectionsCard({ sections }: { sections: Section[] }) {
 function SectionRow({
   section,
   last,
+  canDrag,
+  slide,
+  lift,
+  onMove,
+  onCancel,
   onDrop,
 }: {
   section: Section
   last: boolean
-  onDrop?: (dy: number, height: number) => void
+  canDrag: boolean
+  slide: Animated.Value
+  /** Set while it is held or settling: 1 held, 0 down. */
+  lift?: Animated.Value
+  onMove: (dy: number) => void
+  onCancel: () => void
+  onDrop: () => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
-  const drag = useDragRow(onDrop)
+  const drag = useDragRow({ onMove, onCancel, onDrop })
   const rename = useApiMutation(
     (a: { id: string; name: string }) => api.renameSection(a.id, a.name),
     stale.sections,
@@ -137,15 +159,18 @@ function SectionRow({
     if (v && v !== section.name) rename.mutate({ id: section.id, name: v })
     setEditing(null)
   }
-  const dragging = drag.dy !== null
   return (
-    <View
-      onLayout={drag.onLayout}
+    <Animated.View
       style={[
         styles.row,
         !last && styles.sep,
-        dragging && styles.lifted,
-        dragging && { transform: [{ translateY: drag.dy ?? 0 }] },
+        { transform: [{ translateY: slide }] },
+        lift && {
+          backgroundColor: lift.interpolate({
+            inputRange: [0, 1],
+            outputRange: [colors.surface, colors.subtle],
+          }),
+        },
       ]}
     >
       {editing !== null ? (
@@ -189,7 +214,7 @@ function SectionRow({
             small
             onPress={() => remove.mutate(section.id)}
           />
-          {onDrop ? (
+          {canDrag ? (
             <View
               {...drag.handlers}
               accessibilityRole="button"
@@ -221,7 +246,7 @@ function SectionRow({
           ))}
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   )
 }
 
@@ -259,7 +284,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.subtle,
   },
-  lifted: { zIndex: 10, backgroundColor: colors.subtle },
+  lifted: { zIndex: 10 },
   name: { flex: 1, paddingVertical: space.md },
   edit: {
     flex: 1,

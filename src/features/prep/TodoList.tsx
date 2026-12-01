@@ -1,12 +1,12 @@
 import { type Href } from 'expo-router'
 import { useTabRouter } from '@/lib/tabRoute'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
-import { Checkbox, Empty, Loading, Pill, Text } from '@/components'
+import { Checkbox, Empty, Loading, MealScope, Text } from '@/components'
 import { useSetPrepDone, usePrep, useToday } from '@/lib/api/hooks'
 import type { PrepDay, PrepTask } from '@/lib/api/types'
-import { storage } from '@/lib/storage'
+import { usePicks } from '@/lib/usePicks'
 import { PREP } from '@/lib/strings'
 import { colors, fontSize, fonts, radius, space } from '@/theme/tokens'
 
@@ -24,23 +24,6 @@ import {
 
 const KEY = 'tavshil.prep.meals'
 
-/** The meals picked on this device; none means everything. */
-function useSelection(): [string[], (next: string[]) => void] {
-  const [sel, setSel] = useState<string[]>(() => {
-    try {
-      const v = JSON.parse(storage.get(KEY) ?? '[]')
-      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
-    } catch {
-      return []
-    }
-  })
-  const set = useCallback((next: string[]) => {
-    setSel(next)
-    storage.set(KEY, next.length ? JSON.stringify(next) : null)
-  }, [])
-  return [sel, set]
-}
-
 /**
  * Plan's "To do" on a phone: the prep tasks by the day they are done, from today on. Chips narrow it to some
  * meals (`meal` picks one on arrival, from a meal's "All prep" link).
@@ -48,30 +31,31 @@ function useSelection(): [string[], (next: string[]) => void] {
 export function TodoList({ meal }: { meal?: string }) {
   const { data, isLoading } = usePrep()
   const today = useToday()
-  const [stored, setSelected] = useSelection()
+  const [stored, setSelected] = usePicks(KEY)
   useEffect(() => {
     if (meal) setSelected([meal])
   }, [meal, setSelected])
   const meals = useMemo(() => prepMeals(data ?? []), [data])
   const selected = useMemo(() => validSelection(stored, meals), [stored, meals])
   const days = useMemo(() => filterPrep(data ?? [], selected), [data, selected])
-  const toggle = (id: string) =>
-    setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
+  const scopeMeals = useMemo(
+    () => meals.map((m) => ({ ...m, detail: progressText(m, today) })),
+    [meals, today],
+  )
 
   if (isLoading || !data) return <Loading />
   if (meals.length === 0 && days.length === 0) return <Empty>{PREP.empty}</Empty>
   return (
     <View style={styles.phone}>
-      <View style={styles.chips} accessibilityRole="menu">
-        {meals.map((m) => (
-          <Pill
-            key={m.mealId}
-            label={m.name}
-            selected={selected.includes(m.mealId)}
-            onPress={() => toggle(m.mealId)}
-          />
-        ))}
-      </View>
+      <MealScope
+        label={PREP.prepFor}
+        title={PREP.pickMeals}
+        hint={PREP.pickMealsHint}
+        meals={scopeMeals}
+        selected={selected}
+        onChange={setSelected}
+        today={today}
+      />
       {selected.length ? (
         meals
           .filter((m) => selected.includes(m.mealId))
@@ -271,7 +255,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   chev: { paddingTop: 10, fontSize: fontSize.xl },
   phone: { gap: space.lg },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   timeline: { gap: space.lg },
   day: { gap: space.sm },
   heading: { paddingHorizontal: space.xs },

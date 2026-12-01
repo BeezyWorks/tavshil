@@ -55,13 +55,8 @@ const day = (date: string, tasks: PrepTask[]): PrepDay =>
   ({ id: date, label: date, date, tasks, meals: [] }) as PrepDay
 
 describe('tapOf', () => {
-  it('goes straight to the recipe for one recipe dish', () => {
-    expect(tapOf(meal({ dishes: [dish('Silan chicken', 'r9')] }))).toEqual({
-      kind: 'recipe',
-      recipeId: 'r9',
-    })
-  })
-  it('opens the panel for several dishes, none, or one without a recipe', () => {
+  it('opens the panel for one recipe dish, several dishes, none, or one without a recipe', () => {
+    expect(tapOf(meal({ dishes: [dish('Silan chicken', 'r9')] })).kind).toBe('panel')
     expect(tapOf(meal({ dishes: [dish('a'), dish('b', 'r2')] })).kind).toBe('panel')
     expect(tapOf(meal()).kind).toBe('panel')
     expect(tapOf(meal({ dishes: [dish('Pita', null)] })).kind).toBe('panel')
