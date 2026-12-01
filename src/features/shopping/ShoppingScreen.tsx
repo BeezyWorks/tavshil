@@ -822,7 +822,13 @@ function Line({
   }, [drag.dy === null ? null : Math.round((drag.dy ?? 0) / Math.max(1, drag.height / 2))])
   useEffect(() => () => onDrag?.(null, 0), []) // eslint-disable-line react-hooks/exhaustive-deps
   const slide = useRef(new Animated.Value(0)).current
+  // The held row follows the finger through the same animated value: once a native animation has run
+  // on a view, a plain transform swapped in later is ignored, so the row would not move when dragged.
   useEffect(() => {
+    if (dragging) {
+      slide.setValue(drag.dy ?? 0)
+      return
+    }
     if (snap) {
       slide.setValue(shift)
       return
@@ -832,7 +838,7 @@ function Line({
       duration: 160,
       useNativeDriver: Platform.OS !== 'web',
     }).start()
-  }, [shift, snap, slide])
+  }, [shift, snap, slide, dragging, drag.dy])
   const why = forWhat(line, picked)
   const amount = amountText(line)
   const choose = (id: string | null) => {
@@ -846,13 +852,8 @@ function Line({
       style={[
         styles.row,
         !last && styles.sep,
-        dragging
-          ? {
-              transform: [{ translateY: drag.dy ?? 0 }],
-              zIndex: 10,
-              backgroundColor: colors.subtle,
-            }
-          : { transform: [{ translateY: slide }] },
+        { transform: [{ translateY: slide }] },
+        dragging && { zIndex: 10, backgroundColor: colors.subtle },
       ]}
       onLayout={drag.onLayout}
     >
