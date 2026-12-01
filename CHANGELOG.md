@@ -1,3 +1,15 @@
+# [3.10.0](https://github.com/BeezyWorks/tavshil/compare/v3.9.0...v3.10.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **app:** dragged shopping row follows the finger after rows have animated ([345cb69](https://github.com/BeezyWorks/tavshil/commit/345cb69d5a0e70756bcb517e55d0ed132329a59e))
+
+
+### Features
+
+* **app:** native plan widget that fetches its own data; up-next carries today's prep ([24beadc](https://github.com/BeezyWorks/tavshil/commit/24beadc4c404613f028e1cfdb04c03c690363340))
+
 # [3.9.0](https://github.com/BeezyWorks/tavshil/compare/v3.8.1...v3.9.0) (2026-11-30)
 
 
