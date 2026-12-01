@@ -133,7 +133,11 @@ export async function settlePassedMeals(
               servedOn: meal.date,
               layerHouseholdId: householdId,
             })
-            .onConflictDoNothing(),
+            // A meal that was settled, moved later and has now passed again already has (deleted) rows.
+            .onConflictDoUpdate({
+              target: [s.servedLog.mealId, s.servedLog.versionId, s.servedLog.personId],
+              set: { servedOn: meal.date, deletedAt: null, updatedAt: now },
+            }),
         )
     const draws = allocatePantry(
       buildNeeds(plan.planned.filter((p) => p.mealId === meal.id)),
@@ -922,7 +926,22 @@ export async function updateMeal(db: Db, actor: Actor, mealId: string, input: Up
   }
   if (input.time !== undefined) patch.time = parseTime(input.time)
   if (input.kind !== undefined) patch.kind = input.kind
-  if (Object.keys(patch).length) await db.update(s.meals).set(patch).where(eq(s.meals.id, mealId))
+  const history: unknown[] = []
+  if (patch.date && meal.settledAt) {
+    const today = todayIn((await householdLocation(db, actor.householdId)).timeZone)
+    const ahead = patch.date >= today
+    // Moved to today or later: it has not happened yet, so it opens again and leaves the serving history. Moved
+    // between past days it stays history, under its new date.
+    if (ahead) patch.settledAt = null
+    history.push(
+      db
+        .update(s.servedLog)
+        .set(ahead ? { deletedAt: Date.now() } : { servedOn: patch.date })
+        .where(and(eq(s.servedLog.mealId, mealId), isNull(s.servedLog.deletedAt))),
+    )
+  }
+  if (Object.keys(patch).length)
+    await batch(db, [db.update(s.meals).set(patch).where(eq(s.meals.id, mealId)), ...history])
 
   if (input.personIds) await setAttendees(db, actor, mealId, input.personIds)
   if (input.addPersonIds || input.removePersonIds) {

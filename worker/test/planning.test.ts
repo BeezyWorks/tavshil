@@ -404,6 +404,53 @@ describe('meal planning flow', () => {
     expect(recent.results.length).toBe(2)
   })
 
+  it('opens a settled meal again when it is moved to a day that has not passed', async () => {
+    const who = 'planner-move'
+    await api(who, 'PATCH', '/household', { location: NY })
+    const r = await importAll(who)
+    const { meal } = await api(
+      who,
+      'POST',
+      '/meals',
+      { date: '2026-01-02', name: 'Old dinner', items: [{ versionId: r.kugel.id }] },
+      201,
+    )
+    const { household } = await api(who, 'GET', '/people')
+    const served = async () =>
+      (await api(who, 'GET', `/people/${household.people[0].id}`)).person.served.map(
+        (x: any) => x.date ?? x.servedOn,
+      )
+    expect(await served()).toHaveLength(1)
+    expect((await api(who, 'GET', `/meals/${meal.id}`)).meal.settled).toBe(true)
+
+    // Past to past: still history, under its new date.
+    await api(who, 'PATCH', `/meals/${meal.id}`, { date: '2026-01-05' })
+    expect((await api(who, 'GET', `/meals/${meal.id}`)).meal.settled).toBe(true)
+    expect(await served()).toEqual(['2026-01-05'])
+
+    // Today counts as not passed; its dishes can be added and removed again.
+    const { today } = await api(who, 'GET', '/household')
+    await api(who, 'PATCH', `/meals/${meal.id}`, { date: today })
+    const open = (await api(who, 'GET', `/meals/${meal.id}`)).meal
+    expect(open.settled).toBe(false)
+    expect(await served()).toEqual([])
+    await api(who, 'POST', `/meals/${meal.id}/dishes`, { course: 'side', description: 'Rice' }, 201)
+    const kugel = open.items[0].id
+    await api(who, 'DELETE', `/meals/${meal.id}/dishes/${kugel}`)
+
+    // Put back with its dish, it passes again and is served once, on the new date.
+    await api(
+      who,
+      'POST',
+      `/meals/${meal.id}/dishes`,
+      { course: 'main', versionId: r.kugel.id },
+      201,
+    )
+    await api(who, 'PATCH', `/meals/${meal.id}`, { date: '2026-01-06' })
+    await api(who, 'GET', '/people')
+    expect(await served()).toEqual(['2026-01-06'])
+  })
+
   it('ages kids from a birthday, estimates from a stated age, and scales dishes down for them', async () => {
     const who = 'planner-age'
     await api(who, 'PATCH', '/household', { location: NY })
