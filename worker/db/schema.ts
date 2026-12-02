@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 // Tavshil's D1 schema (Drizzle). Migrations are generated into `/migrations` with `pnpm db:generate`; the FTS5 table
 // and its triggers are hand-written SQL in a later migration. See README.md in this folder.
 //
@@ -99,6 +100,10 @@ export const householdMembers = sqliteTable(
   (t) => [
     uniqueIndex('household_members_household_user_uq').on(t.householdId, t.userId),
     index('household_members_user_idx').on(t.userId),
+    // A user acts in one household at a time.
+    uniqueIndex('household_members_live_user_uq')
+      .on(t.userId)
+      .where(sql`deleted_at IS NULL`),
   ],
 )
 

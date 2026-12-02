@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 
 import { api, call, nextFriday } from './helpers'
@@ -196,5 +197,32 @@ describe('adding a contact household in one call', () => {
       201,
     )
     expect(p.constraints).toHaveLength(1)
+  })
+})
+
+describe('one household per user', () => {
+  it('makes only one household when a first visit sends several requests at once', async () => {
+    const all = await Promise.all(
+      Array.from({ length: 8 }, () => api('race-a', 'GET', '/household')),
+    )
+    expect(new Set(all.map((h) => h.id)).size).toBe(1)
+    const { n } = (await (env as unknown as { DB: D1Database }).DB.prepare(
+      'SELECT count(*) AS n FROM households WHERE owner_user_id = ?',
+    )
+      .bind('race-a')
+      .first<{ n: number }>())!
+    expect(n).toBe(1)
+  })
+
+  it('lets someone who left join the same household again', async () => {
+    const home = await api('re-owner', 'GET', '/household')
+    const join = async () => {
+      const invite = await api('re-owner', 'POST', '/household/invites', {}, 201)
+      await api('re-member', 'POST', `/invites/${invite.token}/accept`, {})
+    }
+    await join()
+    await api('re-member', 'POST', '/household/leave', {})
+    await join()
+    expect((await api('re-member', 'GET', '/household')).id).toBe(home.id)
   })
 })

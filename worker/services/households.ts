@@ -9,6 +9,7 @@ import {
   notFound,
   randomToken,
   conflict,
+  ulid,
   type Actor,
   type Db,
   type Via,
@@ -32,13 +33,26 @@ export interface UserIdentity {
  * their own Person (BRIEF §3).
  */
 export async function ensureActor(db: Db, user: UserIdentity, via: Via): Promise<Actor> {
+  const found = await currentHouseholdId(db, user.id)
+  if (found) return { userId: user.id, householdId: found, via }
+  try {
+    return { userId: user.id, householdId: await createHouseholdOfOne(db, user), via }
+  } catch (e) {
+    // A first visit sends several requests at once: the one that lost the race uses the winner's household.
+    const winner = await currentHouseholdId(db, user.id)
+    if (winner) return { userId: user.id, householdId: winner, via }
+    throw e
+  }
+}
+
+async function currentHouseholdId(db: Db, userId: string): Promise<string | undefined> {
   const rows = await db
     .select({ householdId: s.householdMembers.householdId })
     .from(s.householdMembers)
     .innerJoin(s.households, eq(s.households.id, s.householdMembers.householdId))
     .where(
       and(
-        eq(s.householdMembers.userId, user.id),
+        eq(s.householdMembers.userId, userId),
         isNull(s.householdMembers.deletedAt),
         isNull(s.households.deletedAt),
         eq(s.households.isGhost, false),
@@ -46,20 +60,25 @@ export async function ensureActor(db: Db, user: UserIdentity, via: Via): Promise
     )
     .orderBy(s.householdMembers.createdAt)
     .limit(1)
-  if (rows[0]) return { userId: user.id, householdId: rows[0].householdId, via }
-  const householdId = await createHouseholdOfOne(db, user)
-  return { userId: user.id, householdId, via }
+  return rows[0]?.householdId
 }
 
 async function createHouseholdOfOne(db: Db, user: UserIdentity): Promise<string> {
   const name = user.name?.trim() || 'Me'
-  const [h] = await db
-    .insert(s.households)
-    .values({ ownerUserId: user.id, name: `${name}'s household` })
-    .returning({ id: s.households.id })
-  await db.insert(s.householdMembers).values({ householdId: h.id, userId: user.id, role: 'owner' })
-  await db.insert(s.persons).values({ householdId: h.id, userId: user.id, name })
-  return h.id
+  const id = ulid()
+  await db.batch([
+    ...newHousehold(db, user, id, name),
+    db.insert(s.persons).values({ householdId: id, userId: user.id, name }),
+  ])
+  return id
+}
+
+/** The household and its owner's membership, to run in one batch. */
+function newHousehold(db: Db, user: UserIdentity, id: string, name: string) {
+  return [
+    db.insert(s.households).values({ id, ownerUserId: user.id, name: `${name}'s household` }),
+    db.insert(s.householdMembers).values({ householdId: id, userId: user.id, role: 'owner' }),
+  ] as const
 }
 
 export async function loadHousehold(db: Db, householdId: string) {
@@ -246,7 +265,14 @@ export async function acceptInvite(db: Db, user: UserIdentity, token: string) {
       .update(s.householdMembers)
       .set({ deletedAt: Date.now() })
       .where(and(eq(s.householdMembers.householdId, old), eq(s.householdMembers.userId, user.id))),
-    db.insert(s.householdMembers).values({ householdId: target, userId: user.id, role: 'member' }),
+    db
+      .insert(s.householdMembers)
+      .values({ householdId: target, userId: user.id, role: 'member' })
+      // Someone who left and is joining again already has a (retired) row here.
+      .onConflictDoUpdate({
+        target: [s.householdMembers.householdId, s.householdMembers.userId],
+        set: { role: 'member', deletedAt: null, createdAt: Date.now(), updatedAt: Date.now() },
+      }),
     db.update(s.households).set({ deletedAt: Date.now() }).where(eq(s.households.id, old)),
     db
       .update(s.householdInvites)
@@ -266,12 +292,13 @@ export async function leaveHousehold(db: Db, user: UserIdentity, actor: Actor) {
   if (members.length <= 1) throw conflict('You are the only member of this household.')
   if (h.ownerUserId === actor.userId)
     throw forbidden('Transfer ownership to another member before leaving.')
-  const newId = await createHouseholdOfOne(db, user)
-  // The new household's fresh person is replaced by the leaver's existing one.
-  await db
-    .delete(s.persons)
-    .where(and(eq(s.persons.householdId, newId), eq(s.persons.userId, user.id)))
+  const newId = ulid()
   await db.batch([
+    db
+      .update(s.householdMembers)
+      .set({ deletedAt: Date.now() })
+      .where(and(eq(s.householdMembers.householdId, h.id), eq(s.householdMembers.userId, user.id))),
+    ...newHousehold(db, user, newId, user.name?.trim() || 'Me'),
     db
       .update(s.persons)
       .set({ householdId: newId })
@@ -280,10 +307,6 @@ export async function leaveHousehold(db: Db, user: UserIdentity, actor: Actor) {
       .update(s.recipes)
       .set({ householdId: newId })
       .where(and(eq(s.recipes.householdId, h.id), eq(s.recipes.ownerUserId, user.id))),
-    db
-      .update(s.householdMembers)
-      .set({ deletedAt: Date.now() })
-      .where(and(eq(s.householdMembers.householdId, h.id), eq(s.householdMembers.userId, user.id))),
   ])
   return { householdId: newId }
 }
