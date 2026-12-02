@@ -1,3 +1,10 @@
+## [3.11.1](https://github.com/BeezyWorks/tavshil/compare/v3.11.0...v3.11.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **worker:** one household per user, so joining shows the shared household ([98c6ae2](https://github.com/BeezyWorks/tavshil/commit/98c6ae23bdad22025b339bf162218cf6113c87cd))
+
 # [3.11.0](https://github.com/BeezyWorks/tavshil/compare/v3.10.0...v3.11.0) (2026-12-01)
 
 
