@@ -57,19 +57,19 @@ def write(name, track, target=20.0):
 
 BELL = [(1, 1.0, 2.2), (2.76, 0.6, 3.5), (5.4, 0.35, 5.0), (8.93, 0.2, 7.0)]
 write(
-    'alarm-bell.wav',
+    'alarm_bell.wav',
     phrase([(k * 0.9, note(880, 2.2, BELL)) for k in range(3)], 5.0),
 )
 
 CHIME = [(1, 1.0, 2.5), (2, 0.35, 3.5), (3, 0.12, 5.0)]
 write(
-    'alarm-chimes.wav',
+    'alarm_chimes.wav',
     phrase([(k * 0.2, note(f, 1.6, CHIME)) for k, f in enumerate([784, 988, 1175, 1568])], 3.4),
 )
 
 WOOD = [(1, 1.0, 9.0), (3.9, 0.45, 18.0), (9.2, 0.1, 30.0)]
 write(
-    'alarm-marimba.wav',
+    'alarm_marimba.wav',
     phrase(
         [(k * 0.24, note(f, 0.7, WOOD)) for k, f in enumerate([523, 659, 784, 659, 523, 659, 784, 1047])],
         3.6,
@@ -78,6 +78,6 @@ write(
 
 BEEP = [(1, 1.0, 0.0), (3, 0.15, 0.0)]
 write(
-    'alarm-beeps.wav',
+    'alarm_beeps.wav',
     phrase([(k * 0.25, note(988, 0.15, BEEP)) for k in range(4)], 1.9),
 )

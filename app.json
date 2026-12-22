@@ -5,7 +5,7 @@
     "version": "0.1.0",
     "scheme": "tavshil",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "web"],
+    "platforms": ["ios", "android", "web"],
     "web": {
       "output": "single",
       "bundler": "metro",
@@ -20,10 +20,10 @@
         {
           "color": "#2E6A4E",
           "sounds": [
-            "./assets/sounds/alarm-bell.wav",
-            "./assets/sounds/alarm-chimes.wav",
-            "./assets/sounds/alarm-marimba.wav",
-            "./assets/sounds/alarm-beeps.wav"
+            "./assets/sounds/alarm_bell.wav",
+            "./assets/sounds/alarm_chimes.wav",
+            "./assets/sounds/alarm_marimba.wav",
+            "./assets/sounds/alarm_beeps.wav"
           ]
         }
       ],
@@ -72,6 +72,22 @@
       "eas": {
         "projectId": "b89c8474-4e3f-4ca9-b349-e2e90ec3eb45"
       }
+    },
+    "android": {
+      "package": "com.beezyworks.tavshil",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#2E6A4E"
+      },
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
+      "blockedPermissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     }
   }
 }

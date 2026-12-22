@@ -28,6 +28,22 @@ export const cookHref = (t: TimerTarget): Href =>
 
 let configured = false
 /**
+ * Android plays a notification's sound through its channel, not the notification, so each alarm
+ * sound is its own channel. It also has to exist before Android 13 will ask for permission.
+ */
+async function alarmChannel(): Promise<string | undefined> {
+  if (Platform.OS !== 'android') return undefined
+  const { label, file } = ALARM_SOUNDS[getAlarmSound()]
+  const id = `timer-${file.replace('.wav', '')}`
+  await Notifications.setNotificationChannelAsync(id, {
+    name: `Cooking timers (${label})`,
+    importance: Notifications.AndroidImportance.MAX,
+    sound: file,
+  })
+  return id
+}
+
+/**
  * While the app is open the in-app alarm does the ringing, so the scheduled notification is
  * suppressed: no banner, no second sound. Safe to call more than once.
  */
@@ -47,6 +63,7 @@ export function configureNotifications() {
 export async function ensurePermission(): Promise<boolean> {
   if (!canNotify) return false
   try {
+    await alarmChannel()
     const current = await Notifications.getPermissionsAsync()
     if (current.granted) return true
     if (!current.canAskAgain) return false
@@ -68,6 +85,7 @@ export async function scheduleRing(
   if (!(await ensurePermission())) return
   const target: TimerTarget = { versionId: timer.versionId, step: timer.stepIndex, scale }
   try {
+    const channelId = await alarmChannel()
     await Notifications.scheduleNotificationAsync({
       identifier: timer.id,
       content: {
@@ -81,6 +99,7 @@ export async function scheduleRing(
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
         seconds: secondsLeft,
         repeats: false,
+        channelId,
       },
     })
   } catch {

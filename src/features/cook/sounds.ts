@@ -7,22 +7,22 @@ import type { AlarmSoundId } from '@/lib/prefs'
 export const ALARM_SOUNDS: Record<AlarmSoundId, { label: string; file: string; source: number }> = {
   bell: {
     label: 'Bell',
-    file: 'alarm-bell.wav',
-    source: require('../../../assets/sounds/alarm-bell.wav'),
+    file: 'alarm_bell.wav',
+    source: require('../../../assets/sounds/alarm_bell.wav'),
   },
   chimes: {
     label: 'Chimes',
-    file: 'alarm-chimes.wav',
-    source: require('../../../assets/sounds/alarm-chimes.wav'),
+    file: 'alarm_chimes.wav',
+    source: require('../../../assets/sounds/alarm_chimes.wav'),
   },
   marimba: {
     label: 'Marimba',
-    file: 'alarm-marimba.wav',
-    source: require('../../../assets/sounds/alarm-marimba.wav'),
+    file: 'alarm_marimba.wav',
+    source: require('../../../assets/sounds/alarm_marimba.wav'),
   },
   beeps: {
     label: 'Beeps',
-    file: 'alarm-beeps.wav',
-    source: require('../../../assets/sounds/alarm-beeps.wav'),
+    file: 'alarm_beeps.wav',
+    source: require('../../../assets/sounds/alarm_beeps.wav'),
   },
 }
