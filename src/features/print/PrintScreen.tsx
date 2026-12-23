@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router'
 import React, { useMemo, useState } from 'react'
 import { Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button, Checkbox, Empty, Loading, Segmented, Text } from '@/components'
 import { useHosted } from '@/lib/api/hooks'
@@ -13,6 +14,7 @@ const noPrint = { dataSet: { noprint: '1' } } as object
 export function PrintScreen() {
   const { key } = useLocalSearchParams<{ key: string }>()
   const hosted = useHosted(key ?? '')
+  const insets = useSafeAreaInsets()
   const [foodNotes, setFoodNotes] = useState(true)
   const [recipeNames, setRecipeNames] = useState(false)
   const [paperPick, setPaperPick] = useState<Paper | null>(null)
@@ -48,7 +50,13 @@ export function PrintScreen() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: space.lg + insets.top, paddingBottom: space.lg + insets.bottom },
+      ]}
+    >
       <View style={styles.options} {...noPrint}>
         <Text variant="h2">Print menu</Text>
         <View style={styles.check}>

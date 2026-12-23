@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { Image, Modal, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native'
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Text, useLayout } from '@/components'
+import { Text, useLayout, useWindowFrame } from '@/components'
 import { Icon } from '@/components/Icon'
 import { NAV, NAV_MENU } from '@/lib/strings'
 import { colors, fontSize, fonts, radius, size, space } from '@/theme/tokens'
@@ -184,6 +184,7 @@ export function BottomTabs() {
 /** The web (and Android) frame: the top nav on wide screens, bottom tabs on narrow ones. */
 export function Shell({ children }: { children: React.ReactNode }) {
   const { wide } = useLayout()
+  const { keyboard } = useWindowFrame()
   const insets = useSafeAreaInsets()
   // The nav bars absorb the top and bottom insets, so screens inside must not add them again.
   const inner = { ...insets, top: wide ? 0 : insets.top, bottom: 0 }
@@ -193,7 +194,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <View style={styles.body}>
         <SafeAreaInsetsContext.Provider value={inner}>{children}</SafeAreaInsetsContext.Provider>
       </View>
-      {wide ? null : <BottomTabs />}
+      {/* The tabs would ride up on the keyboard and take the room the field needs. */}
+      {wide || keyboard ? null : <BottomTabs />}
     </View>
   )
 }

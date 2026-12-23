@@ -81,7 +81,9 @@ export function RecipesScreen() {
   const [searching, setSearching] = useState(false)
   useEffect(() => {
     if (Platform.OS === 'web') return
-    const sub = Keyboard.addListener('keyboardWillHide', () => setSearching(false))
+    // Android only sends the "did" events.
+    const hide = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+    const sub = Keyboard.addListener(hide, () => setSearching(false))
     return () => sub.remove()
   }, [])
   const [newName, setNewName] = useState('')

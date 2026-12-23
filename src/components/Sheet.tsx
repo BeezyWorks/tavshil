@@ -10,7 +10,6 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import Animated, {
-  useAnimatedKeyboard,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
@@ -21,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SearchStage, STAGE_SHIFT, type OpenStage, type StageSearch } from './SearchStage'
 import { Text } from './Text'
 import { useLayout } from './useLayout'
+import { useKeyboardLift, useWindowFrame } from './WindowFrame'
 import { PLAN } from '@/lib/strings'
 import { colors, fonts, radius, space } from '@/theme/tokens'
 
@@ -71,7 +71,10 @@ export function Sheet({
   const { phone } = useLayout()
   const insets = useSafeAreaInsets()
   const win = useWindowDimensions()
-  const kb = useAnimatedKeyboard()
+  const kb = useKeyboardLift()
+  const frame = useWindowFrame()
+  // Android's nav bar lies over the bottom of the sheet, buttons and all.
+  const navBar = Platform.OS === 'android' ? frame.insets.bottom : 0
   const scroll = useRef<ScrollView>(null)
   const target = useRef<View | null>(null)
   // The keyboard lifts the whole panel and the panel shrinks to the room left above it, so the field and the
@@ -118,7 +121,7 @@ export function Sheet({
   }, [shown, gone])
   const endStage = useCallback(() => setStage(null), [])
   useAnimatedReaction(
-    () => progress.get() === 0 && kb.height.value === 0,
+    () => progress.get() === 0 && kb.get() === 0,
     (idle, was) => {
       if (idle && was === false) still.set(false)
     },
@@ -131,11 +134,13 @@ export function Sheet({
     }
   })
   const lift = useAnimatedStyle(() => {
-    const k = still.get() ? 0 : kb.height.value
-    if (fullScreen) return { marginBottom: k }
+    const k = still.get() ? 0 : kb.get()
+    const paddingBottom = Math.max(0, navBar - k)
+    if (fullScreen) return { marginBottom: k, paddingBottom }
     const room = win.height - k - 56
     return {
       marginBottom: k,
+      paddingBottom,
       maxHeight: Math.min(win.height * 0.88, room),
       minHeight: Math.min(win.height * 0.5, room),
     }
@@ -171,7 +176,13 @@ export function Sheet({
             onRequestClose={() => (closeStage.current ? closeStage.current() : dismiss())}
             supportedOrientations={['portrait', 'landscape']}
           >
-            <View style={[styles.root, phone ? styles.rootPhone : styles.rootWide]}>
+            <View
+              style={[
+                styles.root,
+                phone ? styles.rootPhone : styles.rootWide,
+                !phone && { paddingBottom: space.lg + frame.keyboard },
+              ]}
+            >
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={PLAN.close}

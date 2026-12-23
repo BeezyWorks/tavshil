@@ -157,7 +157,7 @@ export function Screen({
 /**
  * For a field low on the page: scrolls it clear of the keyboard when it is focused. Put `ref` and
  * `onFocus` on the TextInput. The page already makes room for the keyboard (see `useKeyboardHeight`);
- * this moves the field into that room. Only iOS needs it: Android resizes the window and the web
+ * this moves the field into that room. Only iOS needs it: on Android `WindowFrame` shrinks the page and the web
  * browser scrolls a focused field into view itself.
  */
 export function useRevealOnFocus() {

@@ -17,6 +17,7 @@ import type { Id, MealRecipeHit } from '@/lib/api/types'
 import { colors, space } from '@/theme/tokens'
 
 import { RecipePicker } from './RecipePicker'
+import { useWindowFrame } from './WindowFrame'
 
 /** The iOS sheet curve: the bar travels with the keyboard and lands with it. */
 const CURVE = Easing.bezier(0.32, 0.72, 0, 1)
@@ -59,6 +60,9 @@ export function SearchStage({
   onClosed: () => void
 }) {
   const insets = useSafeAreaInsets()
+  const frame = useWindowFrame()
+  // Android: the results end above the keyboard, or the nav bar. iOS insets the list itself.
+  const bottom = Platform.OS === 'android' ? frame.keyboard || frame.insets.bottom : 0
   const reduced = useReducedMotion()
   const top = insets.top + space.sm
   /** Where the bar starts and ends (window y); re-measured on the way back. */
@@ -145,7 +149,7 @@ export function SearchStage({
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, styles.ground, ground]} />
-      <View style={[styles.body, { paddingTop: top }]}>
+      <View style={[styles.body, { paddingTop: top, paddingBottom: bottom }]}>
         <RecipePicker
           fill
           boxStyle={bar}

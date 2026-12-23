@@ -6,12 +6,13 @@ import {
 } from '@expo-google-fonts/instrument-sans'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { useFonts } from 'expo-font'
-import { Stack } from 'expo-router'
+import { Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import React, { useEffect, useRef, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
+import { StatusBarCover, WindowFrame } from '@/components'
 import { refreshAccount, useAccount } from '@/features/account/store'
 import { configureNotifications, useTimerTapRouting } from '@/features/cook/notifications'
 import { AlarmBanner } from '@/features/cook/AlarmBanner'
@@ -35,6 +36,17 @@ function TimerTapRouting() {
   useTimerTapRouting(timerActions.silence)
   const ringing = useTimerAlarm()
   return <AlarmBanner entry={ringing} />
+}
+
+/** Cooking mode is dark and never scrolls under the clock; every other page is cream and needs the strip. */
+function StatusBarArea() {
+  const cooking = usePathname().startsWith('/cook')
+  return (
+    <>
+      <StatusBar style={cooking ? 'light' : 'dark'} />
+      {cooking ? null : <StatusBarCover />}
+    </>
+  )
 }
 
 export default function RootLayout() {
@@ -67,11 +79,13 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={StyleSheet.absoluteFill}>
       <PersistQueryClientProvider client={client} persistOptions={persistOptions}>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}
-        />
-        <TimerTapRouting />
+        <WindowFrame>
+          <Stack
+            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}
+          />
+          <StatusBarArea />
+          <TimerTapRouting />
+        </WindowFrame>
       </PersistQueryClientProvider>
     </GestureHandlerRootView>
   )

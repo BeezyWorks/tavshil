@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
   mealLabel,
@@ -16,6 +15,7 @@ import { colors, fontSize, fonts, radius, space } from '@/theme/tokens'
 import { Checkbox } from './Checkbox'
 import { Pill } from './Pill'
 import { Text } from './Text'
+import { StatusBarCover, useWindowFrame } from './WindowFrame'
 
 /** A meal in the filter, with the line under its name (what is left to buy, how far along the prep is). */
 export interface ScopeItem extends ScopeMeal {
@@ -50,7 +50,8 @@ export function MealScope({
   children?: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const insets = useSafeAreaInsets()
+  // Not the safe-area hook: this opens as its own window, where the nav bar is not already dealt with.
+  const { insets } = useWindowFrame()
   const presets = useMemo(() => mealPresets(meals, today), [meals, today])
   const picked = selected.length > 0
   const text = scopeLabel(selected, meals, presets)
@@ -181,6 +182,7 @@ export function MealScope({
                 })}
               </View>
             </ScrollView>
+            <StatusBarCover />
           </View>
         </Modal>
       ) : null}
