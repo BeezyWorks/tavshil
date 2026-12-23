@@ -53,6 +53,8 @@ import type {
   ReminderImportResult,
   Section,
   SuggestionResult,
+  TimerOp,
+  TimersView,
   VersionEdit,
 } from './types'
 
@@ -237,6 +239,10 @@ export interface TavshilApi {
     patch: { item?: string; count?: number; designation?: KitchenItem['designation'] },
   ): Promise<void>
   removeEquipment(id: Id): Promise<void>
+
+  // Cook timers in Sync Timers (`linked` false: this person doesn't have it on a phone)
+  getTimers(): Promise<TimersView>
+  sendTimer(op: TimerOp): Promise<TimersView>
 }
 
 // The mock (and its fixtures) is only bundled when the demo build asks for it.

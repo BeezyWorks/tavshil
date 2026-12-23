@@ -21,6 +21,8 @@ export interface WatchTimer {
   status: TimerStatus
   /** Up and not silenced yet. */
   ringing: boolean
+  /** Sync Timers rings it on the phone, and iOS on the Watch with it: show it, don't alert. */
+  quiet: boolean
 }
 
 /** `upNext` of the Watch context: the phone's `WidgetSnapshot.next`, without the plan link. */
@@ -45,6 +47,7 @@ export function watchTimers(
     totalSec: e.totalSec,
     status: timerStatus(e, now),
     ringing: isRinging(e, now),
+    quiet: Boolean(e.quiet),
   }))
 }
 

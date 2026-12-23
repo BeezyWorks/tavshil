@@ -73,6 +73,9 @@ export async function ensurePermission(): Promise<boolean> {
   }
 }
 
+/** Goes up whenever a timer's ring is set or cancelled, so a slower, older request can tell it is out of date. */
+const latest = new Map<string, number>()
+
 /** Schedule the ring for when the timer ends. Replaces any earlier ring for the same timer. */
 export async function scheduleRing(
   timer: CookTimer,
@@ -82,10 +85,16 @@ export async function scheduleRing(
 ) {
   if (!canNotify || secondsLeft < 1) return
   await cancelRing(timer.id)
+  const mine = latest.get(timer.id)
+  const asked = Date.now()
   if (!(await ensurePermission())) return
   const target: TimerTarget = { versionId: timer.versionId, step: timer.stepIndex, scale }
   try {
     const channelId = await alarmChannel()
+    // Cancelled or changed while the permission question was up.
+    if (latest.get(timer.id) !== mine) return
+    // That question can take a while to answer, and the timer didn't wait.
+    const seconds = Math.max(1, secondsLeft - Math.round((Date.now() - asked) / 1000))
     await Notifications.scheduleNotificationAsync({
       identifier: timer.id,
       content: {
@@ -97,7 +106,7 @@ export async function scheduleRing(
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: secondsLeft,
+        seconds,
         repeats: false,
         channelId,
       },
@@ -110,6 +119,7 @@ export async function scheduleRing(
 /** Cancel the pending ring, and clear it from Notification Center if it already fired. */
 export async function cancelRing(id: string) {
   if (!canNotify) return
+  latest.set(id, (latest.get(id) ?? 0) + 1)
   try {
     await Notifications.cancelScheduledNotificationAsync(id)
   } catch {

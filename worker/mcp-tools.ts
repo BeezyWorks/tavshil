@@ -16,12 +16,14 @@ import * as recipes from './services/recipes'
 import * as sharing from './services/sharing'
 import * as shopping from './services/shopping'
 import * as sections from './services/sections'
+import * as timers from './services/timers'
 import * as upnext from './services/upnext'
 
 export interface ToolCtx {
   db: Db
   actor: Actor
   publicUrl: string
+  timers?: timers.TimersBinding
 }
 export interface ToolOut {
   /** One plain sentence for the model to relay (writes say what changed). */
@@ -49,6 +51,11 @@ function tool<I extends z.ZodType>(
 
 const empty = z.object({})
 const ok = (summary: string, data: unknown): ToolOut => ({ summary, data })
+
+const NOT_LINKED =
+  'No timer was touched: Tavshil’s timers ring through the Sync Timers app, and this person doesn’t have it on a phone, signed in with the same account.'
+const timerOut = (view: timers.TimersView, summary: string) =>
+  ok(view.linked ? summary : NOT_LINKED, view)
 
 export const TOOLS: Tool[] = [
   // ---------------------------------------------------------------------------------------------------------------
@@ -1006,6 +1013,70 @@ export const TOOLS: Tool[] = [
           links: await sharing.listShares(c.db, c.actor, c.publicUrl),
         })
       return ok('Link revoked.', await sharing.revokeShare(c.db, c.actor, a.link))
+    },
+  }),
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Timers (kept in Sync Timers)
+  tool({
+    name: 'get_timers',
+    title: 'Get cooking timers',
+    description:
+      'The person’s timers made in Tavshil that are running, paused or ringing, with the seconds left. They ring on their phones through the Sync Timers app.',
+    readOnly: true,
+    input: empty,
+    run: async (c) => {
+      const view = await timers.getTimers(c.timers, c.actor)
+      return timerOut(view, `${view.timers.length} timers.`)
+    },
+  }),
+  tool({
+    name: 'start_timer',
+    title: 'Start a timer',
+    description:
+      'Start a timer now; it rings as an alarm on the person’s phones through the Sync Timers app. When they ask for a timer, start it without asking for confirmation: waiting makes it late. Never start one they did not ask for.',
+    input: z.object({
+      label: S.timerStart.shape.label,
+      minutes: z.number().positive().max(10_080).describe('0.5 is thirty seconds'),
+    }),
+    run: async (c, a) =>
+      timerOut(
+        await timers.startTimer(c.timers, c.actor, {
+          label: a.label,
+          totalSec: Math.max(1, Math.round(a.minutes * 60)),
+        }),
+        `Timer started: ${a.label}.`,
+      ),
+  }),
+  tool({
+    name: 'change_timer',
+    title: 'Change a timer',
+    description:
+      'Pause, resume, rename, add time to (negative minutes take off), stop the ring of (dismiss) or cancel a timer from get_timers. Everything but dismiss changes it for everyone it rings for. No confirmation needed when they asked for it.',
+    input: z
+      .object({
+        id: S.timerId,
+        action: z.enum(['pause', 'resume', 'rename', 'add_time', 'dismiss', 'cancel']),
+        minutes: z.number().min(-10_080).max(10_080).optional().describe('For add_time'),
+        label: S.timerStart.shape.label.optional().describe('For rename'),
+      })
+      .refine((a) => a.action !== 'add_time' || a.minutes, { message: 'add_time needs minutes' })
+      .refine((a) => a.action !== 'rename' || a.label, { message: 'rename needs a label' }),
+    run: async (c, a) => {
+      const change = (x: timers.TimerChange) => timers.changeTimer(c.timers, c.actor, a.id, x)
+      if (a.action === 'cancel')
+        return timerOut(await timers.cancelTimer(c.timers, c.actor, a.id), 'Timer cancelled.')
+      if (a.action === 'dismiss')
+        return timerOut(await change({ action: 'dismiss' }), 'Ring stopped.')
+      const view = await change(
+        a.action === 'rename'
+          ? { label: a.label }
+          : a.action === 'add_time'
+            ? { addSec: Math.round(a.minutes! * 60) }
+            : { action: a.action },
+      )
+      const there = view.timers.some((t) => t.id === a.id.toUpperCase())
+      return timerOut(view, there ? 'Timer changed.' : 'That timer has already ended.')
     },
   }),
 ]

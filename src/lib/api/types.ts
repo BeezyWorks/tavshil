@@ -1128,3 +1128,32 @@ export interface PickableHousehold {
   name: string
   members: { id: Id; name: string; isChild: boolean; constraints: ConstraintLabel[] }[]
 }
+
+// ---- Cook timers in Sync Timers ----
+
+export interface TimersView {
+  /** False: this person doesn't have Sync Timers on a phone. */
+  linked: boolean
+  timers: {
+    id: string
+    label: string
+    totalSec: number
+    /** Epoch ms when it rings; null while paused. */
+    endsAt: number | null
+    leftSec: number
+    /** False once they stopped its ring, or chose not to hear it. */
+    rings: boolean
+    phones: { name: string; isSet: boolean }[]
+  }[]
+}
+
+export type TimerOp =
+  | { op: 'start'; id: string; label: string; totalSec: number; endsAt: number; at: number }
+  | {
+      op: 'set'
+      id: string
+      set: { totalSec: number; at: number; endsAt?: number; leftSec?: number }
+    }
+  | { op: 'label'; id: string; label: string }
+  | { op: 'dismiss'; id: string; endsAt: number }
+  | { op: 'cancel'; id: string }

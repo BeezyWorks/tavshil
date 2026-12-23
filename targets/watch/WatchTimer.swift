@@ -13,6 +13,8 @@ struct WatchTimer: Codable, Identifiable, Equatable {
   /// "running" | "paused" | "done" | "idle"
   var status: String
   var ringing: Bool
+  /// The Sync Timers app rings this one, and iOS rings that on the Watch too: show it, don't alert.
+  var quiet = false
 
   var endDate: Date? { endsAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
 
@@ -24,14 +26,14 @@ struct WatchTimer: Codable, Identifiable, Equatable {
   }
 
   func isRinging(at now: Date) -> Bool {
-    ringing || (status == "running" && hasRung(at: now))
+    !quiet && (ringing || (status == "running" && hasRung(at: now)))
   }
 
   /// Worth jumping to the Timers page for.
   var isLive: Bool { status == "running" || ringing }
 
   private enum Keys: String, CodingKey {
-    case id, label, recipeTitle, endsAt, leftSec, totalSec, status, ringing
+    case id, label, recipeTitle, endsAt, leftSec, totalSec, status, ringing, quiet
   }
 
   init(from decoder: Decoder) throws {
@@ -44,6 +46,7 @@ struct WatchTimer: Codable, Identifiable, Equatable {
     totalSec = (try? c.decode(Double.self, forKey: .totalSec)) ?? 0
     status = (try? c.decode(String.self, forKey: .status)) ?? "idle"
     ringing = (try? c.decode(Bool.self, forKey: .ringing)) ?? false
+    quiet = (try? c.decode(Bool.self, forKey: .quiet)) ?? false
   }
 
   init(

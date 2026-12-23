@@ -26,8 +26,12 @@
       "migrations_dir": "migrations",
     },
   ],
-  // Sessions are checked against the accounts Worker over a service binding.
-  "services": [{ "binding": "AUTH", "service": "beezyworks-accounts" }],
+  // Sessions are checked against the accounts Worker over a service binding. Cook timers go to the Timers Worker, whose
+  // `TavshilTimers` class must be deployed before this Worker is.
+  "services": [
+    { "binding": "AUTH", "service": "beezyworks-accounts" },
+    { "binding": "TIMERS", "service": "timers", "entrypoint": "TavshilTimers" },
+  ],
   // Throttles repeated bad API keys and bad tokens (per client IP).
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "4101", "simple": { "limit": 20, "period": 60 } },

@@ -362,7 +362,8 @@ function CookingCard() {
       </View>
       <Text variant="small">
         Choosing a sound plays it once. The alarm keeps ringing in the app until you tap its banner.
-        With the app closed, the notification plays the sound for about 20 seconds.
+        With the app closed, the notification plays the sound for about 20 seconds. If you have Sync
+        Timers on this phone with the same account, it rings your timers instead.
       </Text>
     </Card>
   )

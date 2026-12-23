@@ -17,6 +17,7 @@ import * as sharing from '../services/sharing'
 import * as reminders from '../services/reminders'
 import * as shopping from '../services/shopping'
 import * as sections from '../services/sections'
+import * as timers from '../services/timers'
 import * as upnext from '../services/upnext'
 import * as S from './schemas'
 
@@ -25,6 +26,7 @@ export interface OpContext {
   actor: Actor
   user: { id: string; name?: string | null }
   publicUrl: string
+  timers?: timers.TimersBinding
 }
 
 export interface Operation {
@@ -1507,6 +1509,54 @@ export const operations: Operation[] = [
       'The public recipes you have rated, with your stars (recipes that are not public right now are left out)',
     input: none,
     run: (c) => publicRecipes.listMyRatings(c.db, c.actor),
+  }),
+
+  // ---- Timers (kept in Sync Timers) ----
+  op({
+    id: 'getTimers',
+    method: 'get',
+    path: '/timers',
+    tag: 'Timers',
+    scope: 'read',
+    summary: 'Your cooking timers in Sync Timers',
+    description:
+      'Timers made in Tavshil that are running, paused or ringing. `linked` is false when you don’t have Sync Timers on a phone.',
+    input: none,
+    run: (c) => timers.getTimers(c.timers, c.actor),
+  }),
+  op({
+    id: 'startTimer',
+    method: 'post',
+    path: '/timers',
+    tag: 'Timers',
+    scope: 'write',
+    summary: 'Start a timer that rings on your phones',
+    description:
+      'Returns your timers. Send your own `id` (a UUID) to make a retry safe. If `linked` is false, nothing was started.',
+    input: S.timerStart,
+    run: (c, i) => timers.startTimer(c.timers, c.actor, i),
+  }),
+  op({
+    id: 'changeTimer',
+    method: 'patch',
+    path: '/timers/:id',
+    tag: 'Timers',
+    scope: 'write',
+    summary: 'Pause, resume, rename, add time to, or stop the ring of a timer',
+    description:
+      'Returns your timers; one that has already ended is simply not among them. Changes apply to everyone the timer rings for, except `dismiss`, which stops it only for you.',
+    input: S.timerChange,
+    run: (c, { id, ...change }) => timers.changeTimer(c.timers, c.actor, id, change),
+  }),
+  op({
+    id: 'cancelTimer',
+    method: 'delete',
+    path: '/timers/:id',
+    tag: 'Timers',
+    scope: 'write',
+    summary: 'Cancel a timer for everyone it rings for',
+    input: z.object({ id: S.timerId }),
+    run: (c, i) => timers.cancelTimer(c.timers, c.actor, i.id),
   }),
 
   // ---- API keys (session only) ----

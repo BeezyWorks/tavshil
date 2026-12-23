@@ -1,7 +1,7 @@
 # Apple devices: shopping widget and Apple Watch
 
 The contract between the phone app (JS), its native extensions and the Watch app. Code for facts stays where it is:
-the server computes lists and meals, the phone owns cook timers (they are not on the server).
+the server computes lists and meals, the phone owns cook timers (they are not on the server, except as a copy in Sync Timers for people who use it).
 
 ## Pieces
 
@@ -59,7 +59,7 @@ the server computes lists and meals, the phone owns cook timers (they are not on
   "v": 1,
   "credentials": { "apiUrl": "...", "key": "tsk_...", "keyId": "...", "householdTimeZone": "America/Chicago" } | null,
   "upNext": { "kicker": "Tonight’s dinner · 7:00", "title": "...", "sub": "Start at 4:30 · 6 people", "cookUrl": "tavshil://cook/..." } | null,
-  "timers": [{ "id": "...", "label": "...", "recipeTitle": "...", "endsAt": 1764460000000 | null, "leftSec": 300, "totalSec": 600, "status": "running" | "paused" | "done" | "idle", "ringing": false }],
+  "timers": [{ "id": "...", "label": "...", "recipeTitle": "...", "endsAt": 1764460000000 | null, "leftSec": 300, "totalSec": 600, "status": "running" | "paused" | "done" | "idle", "ringing": false, "quiet": false }],
   "sentAt": 1764460000000
 }
 ```
@@ -81,3 +81,6 @@ are greyed out.
 Timer alerts on the Watch: while a timer is running the Watch app schedules a local notification (asked as time-sensitive; without the entitlement it is an ordinary alert) for
 `endsAt` (identifier = timer id; replaced or cancelled when the timer changes, pauses or is cleared), and buzzes
 (`.notification` haptic) and jumps to the Timers page if the app is open when it rings. The phone keeps its own notification and in-app alarm, unchanged.
+
+A timer with `quiet` true is rung by the Sync Timers app on the phone, and by iOS on the Watch with it. The Watch shows it
+but neither schedules a notification nor buzzes.

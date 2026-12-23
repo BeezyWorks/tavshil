@@ -1476,6 +1476,8 @@ export const mockApi: TavshilApi = {
   addEquipment: async () => demoOnly(),
   updateEquipment: async () => demoOnly(),
   removeEquipment: async () => demoOnly(),
+  getTimers: () => delay({ linked: false, timers: [] }),
+  sendTimer: () => delay({ linked: false, timers: [] }),
   updatePantryItem: async () => demoOnly(),
   removePantryItem: async (id) => {
     pantry = pantry.filter((p) => p.id !== id)

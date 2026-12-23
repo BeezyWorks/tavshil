@@ -1,7 +1,7 @@
 /** Privacy policy and deletion copy. Kept as data so the route files stay pure composition. */
 
 export const SUPPORT_EMAIL = 'mattaniah@beezyworks.com'
-export const PRIVACY_UPDATED = 'November 13, 2026'
+export const PRIVACY_UPDATED = 'December 22, 2026'
 
 export interface LegalSection {
   title: string
@@ -21,7 +21,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
       'Your account: your name and email address, and which sign-in you use (email and password, Sign in with Apple, or Google). Accounts are run by BeezyWorks Accounts at auth.baderech.app, which also keeps session information such as IP address and device type.',
       'What you put in the app: your household (name and location, used for the Hebrew calendar and candle-lighting times), the people in it and their dietary constraints, which can include allergies, kashrut customs and dislikes; guests and contacts you add; recipes and versions; menus and meal plans; notes; the shopping list; use-soon items; kitchen equipment; and your display settings.',
       'Dietary constraints, and especially allergies, can be health-related. We use them only to check dishes for you and never for advertising.',
-      'Timers: cooking timers and their alerts are set on your device. Tavshil does not send timer data to a server.',
+      'Timers: cooking timers and their alerts are set on your device. When you start one signed in, Tavshil checks whether you also use Sync Timers, our timer app, on a phone with the same account. If you do, the timer’s name and times are kept there so it rings on your phones, and Sync Timers’ own privacy policy covers it. If you don’t, nothing about the timer is kept.',
       'We do not collect precise location in the background, contacts from your device, photos, advertising identifiers or analytics about how you use the app.',
     ],
   },

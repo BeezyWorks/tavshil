@@ -47,6 +47,7 @@ import type {
   Section,
   VersionEdit,
   TagCount,
+  TimersView,
 } from './types'
 
 interface ServerSharedVersion {
@@ -731,5 +732,15 @@ export const realApi: TavshilApi = {
   },
   removeEquipment: async (id) => {
     await http.delete(`/equipment/${id}`)
+  },
+
+  getTimers: () => http.get<TimersView>('/timers'),
+  sendTimer: ({ op, id, ...rest }) => {
+    if (op === 'start') return http.post<TimersView>('/timers', { id, ...rest })
+    if (op === 'cancel') return http.delete<TimersView>(`/timers/${id}`)
+    return http.patch<TimersView>(
+      `/timers/${id}`,
+      op === 'dismiss' ? { action: op, ...rest } : rest,
+    )
   },
 }

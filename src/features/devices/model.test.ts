@@ -49,8 +49,11 @@ describe('watchTimers', () => {
       totalSec: 600,
       status: 'running',
       ringing: false,
+      quiet: false,
     })
     expect(timers[3].ringing).toBe(true)
+    // Sync Timers rings it, so the Watch must not.
+    expect(watchTimers([entry({ quiet: true })], NOW, () => false)[0].quiet).toBe(true)
   })
 })
 

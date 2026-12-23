@@ -94,7 +94,13 @@ function register(app: App, base: '/api' | '/v1', auth: (c: Ctx) => Promise<Auth
         ? await ensureActor(db, a.user, a.via)
         : { userId: '', householdId: '', via: base === '/v1' ? 'api' : 'web' }
       const result = await op.run(
-        { db, actor, user: a?.user ?? { id: '' }, publicUrl: c.env.PUBLIC_URL },
+        {
+          db,
+          actor,
+          user: a?.user ?? { id: '' },
+          publicUrl: c.env.PUBLIC_URL,
+          timers: c.env.TIMERS,
+        },
         input as never,
       )
       return c.json(result as object, (op.status ?? 200) as 200)

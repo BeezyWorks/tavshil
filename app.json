@@ -63,7 +63,8 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSSupportsLiveActivities": true
+        "NSSupportsLiveActivities": true,
+        "LSApplicationQueriesSchemes": ["baderechtimers"]
       },
       "appleTeamId": "AB366ZP245"
     },

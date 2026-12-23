@@ -1,9 +1,13 @@
+import type { TimersBinding } from './services/timers'
+
 export interface Env {
   DB: D1Database
   /** Static assets (the exported Expo web app). */
   ASSETS: Fetcher
   /** Service binding to the accounts Worker (auth.baderech.app). Absent in plain local dev. */
   AUTH?: Fetcher
+  /** Service binding to Sync Timers (`TavshilTimers` in the Timers Worker). Absent in tests that don't need it. */
+  TIMERS?: TimersBinding
   /** Accounts origin, used when there is no service binding. */
   AUTH_URL: string
   /** This site's origin, for the MCP resource URL and links. */

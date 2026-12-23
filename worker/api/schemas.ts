@@ -518,3 +518,37 @@ export const reminderImportInput = z.object({
     )
     .max(200),
 })
+
+// ---- Timers ----
+
+const WEEK_SEC = 7 * 86_400
+const seconds = z.number().int().min(1).max(WEEK_SEC)
+const epochMs = z.number().int().positive()
+export const timerId = z.uuid()
+const timerLabel = z.string().trim().max(80)
+export const timerStart = z.object({
+  id: timerId.optional().describe('Your own UUID for it'),
+  label: timerLabel.describe('What it is for: "Rice", "Challah out of the oven"'),
+  totalSec: seconds.describe('How long, in seconds'),
+  endsAt: epochMs.optional().describe('When it rings, in epoch ms (default: totalSec from now)'),
+  at: epochMs.optional().describe('When it was started, in epoch ms (default: now)'),
+})
+export const timerChange = z.object({
+  id: timerId,
+  label: timerLabel.optional(),
+  action: z.enum(['pause', 'resume', 'dismiss']).optional(),
+  addSec: z.number().int().min(-WEEK_SEC).max(WEEK_SEC).optional().describe('Negative takes off'),
+  endsAt: epochMs.optional().describe('With `dismiss`: the ring you mean, in epoch ms'),
+  set: z
+    .object({
+      totalSec: seconds,
+      endsAt: epochMs.optional(),
+      leftSec: seconds.optional(),
+      at: epochMs.optional(),
+    })
+    .refine((v) => (v.endsAt === undefined) !== (v.leftSec === undefined), {
+      message: 'give endsAt (running) or leftSec (paused)',
+    })
+    .optional()
+    .describe('Exactly how it should stand, for a client that keeps its own clock'),
+})

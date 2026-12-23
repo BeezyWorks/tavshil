@@ -107,7 +107,10 @@ async function callTool(env: Env, userId: string, id: unknown, params: unknown) 
   try {
     const db = openDb(env.DB)
     const actor = await ensureActor(db, { id: userId }, 'mcp')
-    const out = await tool.run({ db, actor, publicUrl: env.PUBLIC_URL }, parsed.data as never)
+    const out = await tool.run(
+      { db, actor, publicUrl: env.PUBLIC_URL, timers: env.TIMERS },
+      parsed.data as never,
+    )
     const data = isObject(out.data) ? out.data : { result: out.data }
     return rpcResult(id, {
       content: [{ type: 'text', text: `${out.summary}\n\n${JSON.stringify(data)}` }],

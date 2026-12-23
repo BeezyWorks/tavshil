@@ -2,7 +2,7 @@ import Foundation
 import UserNotifications
 
 /// A local notification on the Watch when a running timer reaches its end, so it rings even when the Watch app is
-/// closed. Identifier = timer id, so pausing, adding a minute or clearing replaces or removes it. The phone keeps its
+/// closed. Not for one the Sync Timers app rings (`quiet`). Identifier = timer id, so pausing, adding a minute or clearing replaces or removes it. The phone keeps its
 /// own notification and in-app alarm.
 enum TimerAlerts {
   static let category = "tavshil.timer"
@@ -16,7 +16,7 @@ enum TimerAlerts {
   static func sync(_ timers: [WatchTimer]) {
     let center = UNUserNotificationCenter.current()
     let now = Date()
-    let upcoming = timers.filter { $0.status == "running" && ($0.endDate.map { $0 > now } ?? false) }
+    let upcoming = timers.filter { $0.status == "running" && !$0.quiet && ($0.endDate.map { $0 > now } ?? false) }
     let keep = Set(upcoming.map(\.id))
     if !upcoming.isEmpty { requestAuthorization() }
     center.getPendingNotificationRequests { pending in

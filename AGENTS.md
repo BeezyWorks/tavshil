@@ -31,6 +31,11 @@ the web UI covers browsing, editing, the menu, the shopping list and cooking mod
 - **App (`src/`).** Expo Router, web first. `src/app/` holds only route files that re-export screens from
   `src/features/<feature>/`. Tavshil has its own look (no `@beezyworks/design`): tokens in `src/theme/tokens.ts`; no raw
   colors in components. Fonts: Bricolage Grotesque (display), Instrument Sans (body).
+- **Cook timers and Sync Timers** (`../Timers`, `timers.baderech.app`). A cook timer always runs in Tavshil first. For
+  someone with Sync Timers on a phone it is also a timer there (`src/features/cook/link.ts` keeps the two in step), and
+  Tavshil goes quiet on that phone once Sync Timers reports the alarm set. The Worker reaches it over the `TIMERS`
+  service binding (`worker/services/timers.ts`) and stores nothing. Deploy the Timers Worker before a Tavshil that needs
+  something new from it.
 - **Time is the household's time zone**, never the viewer's clock. Today/now come from the engine's `todayIn(tz)` with
   the household location's zone.
 - **Households are the unit; constraints live on individuals.** See BRIEF.md §3 for ownership rules.
