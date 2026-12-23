@@ -1,3 +1,11 @@
+# [3.12.0](https://github.com/BeezyWorks/tavshil/compare/v3.11.1...v3.12.0) (2026-12-23)
+
+
+### Features
+
+* **app:** Android build for Play internal testing ([9a3c168](https://github.com/BeezyWorks/tavshil/commit/9a3c168fac65a039c0f082c62f2aad1907f3902c))
+* cook timers ring through Sync Timers for people who have it ([e8aef45](https://github.com/BeezyWorks/tavshil/commit/e8aef45c372b89f130012f685c37d8930e548415))
+
 ## [3.11.1](https://github.com/BeezyWorks/tavshil/compare/v3.11.0...v3.11.1) (2026-12-02)
 
 
