@@ -21,7 +21,17 @@ export function AlarmBanner({ entry }: { entry: CookTimerEntry | undefined }) {
   const inCookMode = usePathname().startsWith('/cook')
   if (!entry || inCookMode) return null
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + space.sm }]}>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.wrap,
+        {
+          top: insets.top + space.sm,
+          left: space.lg + insets.left,
+          right: space.lg + insets.right,
+        },
+      ]}
+    >
       <Pressable
         accessibilityRole="alert"
         accessibilityLabel={`Time is up: ${entry.label}, ${entry.recipeTitle}, step ${
@@ -52,8 +62,6 @@ export function AlarmBanner({ entry }: { entry: CookTimerEntry | undefined }) {
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    left: space.lg,
-    right: space.lg,
     zIndex: 1000,
     alignItems: 'center',
   },

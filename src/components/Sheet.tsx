@@ -75,6 +75,10 @@ export function Sheet({
   const frame = useWindowFrame()
   // Android's nav bar lies over the bottom of the sheet, buttons and all.
   const navBar = Platform.OS === 'android' ? frame.insets.bottom : 0
+  const sides =
+    Platform.OS === 'android'
+      ? { paddingLeft: frame.insets.left, paddingRight: frame.insets.right }
+      : null
   const scroll = useRef<ScrollView>(null)
   const target = useRef<View | null>(null)
   // The keyboard lifts the whole panel and the panel shrinks to the room left above it, so the field and the
@@ -179,7 +183,7 @@ export function Sheet({
             <View
               style={[
                 styles.root,
-                phone ? styles.rootPhone : styles.rootWide,
+                phone ? [styles.rootPhone, sides] : styles.rootWide,
                 !phone && { paddingBottom: space.lg + frame.keyboard },
               ]}
             >

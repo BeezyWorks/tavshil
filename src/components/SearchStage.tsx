@@ -63,6 +63,7 @@ export function SearchStage({
   const frame = useWindowFrame()
   // Android: the results end above the keyboard, or the nav bar. iOS insets the list itself.
   const bottom = Platform.OS === 'android' ? frame.keyboard || frame.insets.bottom : 0
+  const side = Platform.OS === 'android' ? frame.insets : { left: 0, right: 0 }
   const reduced = useReducedMotion()
   const top = insets.top + space.sm
   /** Where the bar starts and ends (window y); re-measured on the way back. */
@@ -149,7 +150,17 @@ export function SearchStage({
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, styles.ground, ground]} />
-      <View style={[styles.body, { paddingTop: top, paddingBottom: bottom }]}>
+      <View
+        style={[
+          styles.body,
+          {
+            paddingTop: top,
+            paddingBottom: bottom,
+            paddingLeft: space.lg + side.left,
+            paddingRight: space.lg + side.right,
+          },
+        ]}
+      >
         <RecipePicker
           fill
           boxStyle={bar}
@@ -168,5 +179,5 @@ export function SearchStage({
 
 const styles = StyleSheet.create({
   ground: { backgroundColor: colors.surface },
-  body: { flex: 1, paddingHorizontal: space.lg },
+  body: { flex: 1 },
 })

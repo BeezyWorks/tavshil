@@ -90,7 +90,7 @@ export function MealScope({
           onRequestClose={() => setOpen(false)}
           supportedOrientations={['portrait', 'landscape']}
         >
-          <View style={styles.full}>
+          <View style={[styles.full, { paddingLeft: insets.left, paddingRight: insets.right }]}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[

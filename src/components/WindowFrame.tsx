@@ -25,6 +25,7 @@ export const useWindowFrame = () => useContext(FrameCtx)
 /**
  * Wraps the whole app. Android draws edge to edge and no longer resizes the window for the keyboard, so this does: the
  * page ends where the keyboard starts, and Android's scroll views then bring the focused field into view themselves.
+ * It also keeps pages off a nav bar at the side (landscape).
  * iOS and the web handle the keyboard per screen, so there it only passes the insets on.
  */
 export function WindowFrame({ children }: { children: React.ReactNode }) {
@@ -45,7 +46,15 @@ export function WindowFrame({ children }: { children: React.ReactNode }) {
   return (
     <FrameCtx.Provider value={value}>
       {ANDROID ? (
-        <View style={[styles.frame, { paddingBottom: keyboard }]}>{children}</View>
+        // Turned sideways, the three-button nav bar sits at the side.
+        <View
+          style={[
+            styles.frame,
+            { paddingBottom: keyboard, paddingLeft: insets.left, paddingRight: insets.right },
+          ]}
+        >
+          {children}
+        </View>
       ) : (
         children
       )}
