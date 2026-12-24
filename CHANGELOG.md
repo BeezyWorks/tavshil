@@ -1,3 +1,10 @@
+## [3.12.1](https://github.com/BeezyWorks/tavshil/compare/v3.12.0...v3.12.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** keep fields above the keyboard and pages clear of the system bars on Android ([57e0460](https://github.com/BeezyWorks/tavshil/commit/57e0460d6c5b5d5f922428e729896e05ba9d5e46))
+
 # [3.12.0](https://github.com/BeezyWorks/tavshil/compare/v3.11.1...v3.12.0) (2026-12-23)
 
 
