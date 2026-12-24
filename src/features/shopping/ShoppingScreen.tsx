@@ -574,12 +574,17 @@ function SectionAdd({
 function AddChip({ label, onAdd }: { label?: string; onAdd: (name: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
+  // Return also takes the focus away, so `done` runs twice before the field is gone.
+  const finished = useRef(false)
   if (!editing)
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={SHOP.sectionAdd}
-        onPress={() => setEditing(true)}
+        onPress={() => {
+          finished.current = false
+          setEditing(true)
+        }}
         style={[styles.chip, styles.chipDashed]}
       >
         <View style={styles.chipRow}>
@@ -589,6 +594,8 @@ function AddChip({ label, onAdd }: { label?: string; onAdd: (name: string) => vo
       </Pressable>
     )
   const done = () => {
+    if (finished.current) return
+    finished.current = true
     if (name.trim()) onAdd(name.trim())
     setName('')
     setEditing(false)
@@ -1027,11 +1034,19 @@ const styles = StyleSheet.create({
   },
   section: { gap: space.sm },
   heading: { paddingHorizontal: space.xs },
-  group: { backgroundColor: colors.surface, borderRadius: radius.card, overflow: 'hidden' },
+  // Spelled out for `dropZone` to override: a border that comes and goes on a live view leaves Android clipping
+  // everything inside it.
+  group: {
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.surface,
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    overflow: 'hidden',
+  },
   groupOpen: { overflow: 'visible' },
   lifted: { zIndex: 10 },
   dropZone: {
-    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.line,
     backgroundColor: 'transparent',

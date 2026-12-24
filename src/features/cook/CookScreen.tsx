@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 // Deep import: the app needs only the timer maths, not the calendar engine behind the index.
 import { remainingSec, timerId, timerStatus } from '@tavshil/core/src/cook'
 
-import { Checkbox, Segmented, Text, useLayout } from '@/components'
+import { Checkbox, Segmented, Text, useLayout, useWindowFrame } from '@/components'
 import { Icon } from '@/components/Icon'
 import { useSaveVersion, useVersion } from '@/lib/api/hooks'
 import { useKeepAwakePref, useMeasure, useUnits } from '@/lib/prefs'
@@ -82,6 +82,7 @@ function useWakeLock() {
 
 export function CookScreen() {
   const insets = useSafeAreaInsets()
+  const { keyboard } = useWindowFrame()
   const {
     versionId,
     scale: scaleParam,
@@ -333,23 +334,26 @@ export function CookScreen() {
         </ScrollView>
       </View>
 
-      <View style={[styles.bottom, { paddingBottom: space.lg + insets.bottom }]}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={i === 0}
-          onPress={() => go(i - 1)}
-          style={[styles.nav, i === 0 && { opacity: 0.35 }]}
-        >
-          <Text style={styles.navText}>Back</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => (last ? exit() : go(i + 1))}
-          style={[styles.nav, styles.navPrimary]}
-        >
-          <Text style={[styles.navText, { color: colors.cookBg }]}>{last ? 'Done' : 'Next'}</Text>
-        </Pressable>
-      </View>
+      {/* Naming a timer: the keyboard leaves too little room for these as well. */}
+      {keyboard ? null : (
+        <View style={[styles.bottom, { paddingBottom: space.lg + insets.bottom }]}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={i === 0}
+            onPress={() => go(i - 1)}
+            style={[styles.nav, i === 0 && { opacity: 0.35 }]}
+          >
+            <Text style={styles.navText}>Back</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => (last ? exit() : go(i + 1))}
+            style={[styles.nav, styles.navPrimary]}
+          >
+            <Text style={[styles.navText, { color: colors.cookBg }]}>{last ? 'Done' : 'Next'}</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   )
 }

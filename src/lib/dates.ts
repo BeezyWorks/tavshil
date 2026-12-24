@@ -35,8 +35,11 @@ export function weekday(iso: ISODate): number {
   return toDate(iso).getUTCDay()
 }
 export function weekdayName(iso: ISODate, short = false): string {
+  // Left-to-right marks: Android takes a line's direction from its first letter, and a number right after Hebrew
+  // joins it, so a bare "שבת 14 Nov · Kugel" comes out in the wrong order.
+  if (weekday(iso) === 6) return `\u200e${DAYS[6]}\u200e`
   const n = DAYS[weekday(iso)]
-  return short && n !== 'שבת' ? n.slice(0, 3) : n
+  return short ? n.slice(0, 3) : n
 }
 /** Weekday in English even for Saturday, which `weekdayName` gives as the Hebrew word: "Sat" / "Saturday". */
 export function weekdayEnglish(iso: ISODate, short = false): string {

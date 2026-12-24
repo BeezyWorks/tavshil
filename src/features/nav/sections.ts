@@ -39,6 +39,7 @@ export function sectionOf(path: string, wide: boolean): Section {
     under(path, '/more') ||
     under(path, '/kitchen') ||
     under(path, '/settings') ||
+    under(path, '/reminders') ||
     under(path, '/use-soon')
   )
     return 'more'

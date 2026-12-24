@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 
 import { Text } from '@/components'
@@ -16,6 +16,8 @@ export function AddTag({ v }: { v: RecipeVersion }) {
   const save = useSaveVersion(v.recipeId)
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
+  // Return also takes the focus away, so `submit` runs twice before the field is gone.
+  const finished = useRef(false)
 
   if (v.tags.length >= MAX_TAGS) return null
 
@@ -24,6 +26,8 @@ export function AddTag({ v }: { v: RecipeVersion }) {
     setText('')
   }
   const submit = () => {
+    if (finished.current) return
+    finished.current = true
     const tag = text.replace(/\s+/g, ' ').trim()
     const have = v.tags.some((t) => t.toLowerCase() === tag.toLowerCase())
     if (tag && !have) save.mutate({ versionId: v.id, edit: { tags: [...v.tags, tag] } })
@@ -35,7 +39,10 @@ export function AddTag({ v }: { v: RecipeVersion }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add a tag"
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          finished.current = false
+          setOpen(true)
+        }}
         style={styles.add}
       >
         <Text style={styles.addText}>+ Tag</Text>

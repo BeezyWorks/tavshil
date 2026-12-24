@@ -287,6 +287,8 @@ const styles = StyleSheet.create({
     width: 52,
     height: 30,
     borderRadius: radius.pill,
+    // The bar's own colour, not left out: Android squares off a fill added to a live view.
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
