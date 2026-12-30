@@ -23,9 +23,7 @@ export interface LinkHost {
   canRetry(e: unknown): boolean
   /** Changed elsewhere, or who rings it changed. `retimed`: it now ends at another time, or was paused or resumed. */
   update(entry: CookTimerEntry, retimed: boolean): void
-  /** Its ring was stopped elsewhere. */
-  silence(id: string): void
-  /** Cancelled elsewhere. */
+  /** Cancelled, or its ring was stopped, elsewhere. */
   remove(id: string): void
 }
 
@@ -50,6 +48,8 @@ export function createLink(host: LinkHost) {
   let busy = false
   let lastSent = 0
   let wake: ReturnType<typeof setTimeout> | undefined
+  /** Timers whose ring was stopped here. Those stay on the list, to be restarted or cleared. */
+  const stoppedHere = new Set<string>()
 
   const linked = () => host.entries().filter((e) => e.remoteId)
   const push = (op: TimerOp) => {
@@ -64,6 +64,7 @@ export function createLink(host: LinkHost) {
     if (!host.signedIn()) return { ...entry, quiet: false }
     const { totalSec, endsAt, leftSec } = entry
     if (entry.remoteId) {
+      stoppedHere.delete(entry.remoteId)
       const time = endsAt === null ? { leftSec } : { endsAt }
       push({ op: 'set', id: entry.remoteId, set: { totalSec, at, ...time } })
       return { ...entry, quiet: false }
@@ -81,8 +82,9 @@ export function createLink(host: LinkHost) {
 
   /** The person stopped its ring, which leaves it ringing for anyone else it was shared with. */
   function dismissed(entry: CookTimerEntry) {
-    if (entry.remoteId && entry.endsAt !== null)
-      push({ op: 'dismiss', id: entry.remoteId, endsAt: entry.endsAt })
+    if (!entry.remoteId || entry.endsAt === null) return
+    stoppedHere.add(entry.remoteId)
+    push({ op: 'dismiss', id: entry.remoteId, endsAt: entry.endsAt })
   }
 
   /** It was reset or thrown away. */
@@ -109,10 +111,13 @@ export function createLink(host: LinkHost) {
         const gone = { ...e, remoteId: undefined }
         // It ended there just before it was given more time here: what was asked for last wins.
         if (sent?.op === 'set' && sent.id === e.remoteId) host.update(stands(gone), false)
-        else if (timerStatus(e, host.now()) === 'done') {
-          host.silence(e.id)
-          host.update(gone, false)
-        } else host.remove(e.id)
+        else if (stoppedHere.delete(e.remoteId!)) host.update(gone, false)
+        else host.remove(e.id)
+        continue
+      }
+      // This person stopped its ring elsewhere; it may still ring for others.
+      if (!r.rings && r.endsAt !== null && r.endsAt <= host.now() && !stoppedHere.has(r.id)) {
+        host.remove(e.id)
         continue
       }
       const mine = r.phones.filter((p) => p.name === phone)
@@ -133,7 +138,6 @@ export function createLink(host: LinkHost) {
         next.quiet !== Boolean(e.quiet)
       )
         host.update(next, retimed)
-      if (!r.rings && timerStatus(next, host.now()) === 'done') host.silence(e.id)
     }
   }
 

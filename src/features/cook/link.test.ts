@@ -23,7 +23,6 @@ function setup() {
     phone: 'iPhone' as string | null,
     remote: [] as TimersView['timers'],
     sent: [] as TimerOp[],
-    silenced: [] as string[],
     get entry() {
       return entries[0]
     },
@@ -77,7 +76,6 @@ function setup() {
     update: (e) => {
       entries = entries.map((x) => (x.id === e.id ? e : x))
     },
-    silence: (id) => world.silenced.push(id),
     remove: () => world.drop(),
   }
   const link = createLink(host)
@@ -143,7 +141,7 @@ describe('link', () => {
     })
   })
 
-  it('goes away when it is cancelled there, but stays (silent) when its ring is stopped there', async () => {
+  it('goes away when it is cancelled, or its ring is stopped, there', async () => {
     const { world } = setup()
     world.change(startTimer(blank(), Date.now()) as CookTimerEntry)
     await pass(10)
@@ -155,8 +153,27 @@ describe('link', () => {
     await pass(10 * MIN + 100)
     world.remote = []
     await pass(5_000)
+    expect(world.entry).toBeUndefined()
+  })
+
+  it('goes away when this person stops its ring there while it still rings for others', async () => {
+    const { world } = setup()
+    world.change(startTimer(blank(), Date.now()) as CookTimerEntry)
+    await pass(10 * MIN + 100)
+    expect(world.entry).toBeDefined()
+    world.remote[0].rings = false
+    await pass(5_000)
+    expect(world.entry).toBeUndefined()
+  })
+
+  it('stays, to be restarted, when its ring is stopped here', async () => {
+    const { world, link } = setup()
+    world.change(startTimer(blank(), Date.now()) as CookTimerEntry)
+    await pass(10 * MIN + 100)
+    link.dismissed(world.entry)
+    await pass(10_000)
+    expect(world.sent.map((o) => o.op)).toEqual(['start', 'dismiss'])
     expect(world.entry.remoteId).toBeUndefined()
-    expect(world.silenced).toEqual([world.entry.id])
   })
 
   it('starts a new one if it ended there just before it got more time here', async () => {

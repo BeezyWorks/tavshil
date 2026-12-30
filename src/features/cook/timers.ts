@@ -93,11 +93,6 @@ const link = createLink({
     if (retimed || Boolean(before.quiet) !== Boolean(entry.quiet)) sync(entry, Date.now())
     else if (before.label !== entry.label && !entry.quiet) syncLiveActivity(entry)
   },
-  silence(id) {
-    silenced.add(id)
-    void cancelRing(id)
-    commit([...entries])
-  },
   remove: drop,
 })
 // What Sync Timers has set still rings there, so those stay quiet here.
