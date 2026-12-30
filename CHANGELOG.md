@@ -1,3 +1,12 @@
+## [3.12.2](https://github.com/BeezyWorks/tavshil/compare/v3.12.1...v3.12.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **app:** clear a finished cook timer when its ring is stopped on another device ([4eab693](https://github.com/BeezyWorks/tavshil/commit/4eab6934eeeb24a5a1c5badf4b682832c7eb7b17))
+* **app:** keep pages and sheets clear of the Android nav bar in landscape ([deb5337](https://github.com/BeezyWorks/tavshil/commit/deb5337d78ddc6b88c9188987ce68e83c688842d))
+* **app:** shopping, tab and date bugs found on Android ([5551540](https://github.com/BeezyWorks/tavshil/commit/55515406469747810ec021811490cbfba58b546a))
+
 ## [3.12.1](https://github.com/BeezyWorks/tavshil/compare/v3.12.0...v3.12.1) (2026-12-24)
 
 
