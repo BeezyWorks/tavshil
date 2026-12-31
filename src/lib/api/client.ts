@@ -68,7 +68,12 @@ export interface TavshilApi {
   revokeInvite(id: Id): Promise<void>
   previewInvite(token: string): Promise<InvitePreview>
   /** Joins the household the invite belongs to (409 when you share your household with others). */
-  acceptInvite(token: string): Promise<{ householdId: Id; joined: boolean }>
+  /** `personId`: the person already in the household who is the joiner; the two are merged. */
+  acceptInvite(token: string, personId?: Id): Promise<{ householdId: Id; joined: boolean }>
+  /** Owner only: a member with an account goes back to a household of their own. */
+  removeMember(userId: string): Promise<void>
+  /** For a member who is not the owner. */
+  leaveHousehold(): Promise<void>
   listApiKeys(): Promise<ApiKey[]>
   /** `name` says what the key is for (it shows in the key list). */
   createApiKey(scope: 'read' | 'write', name?: string): Promise<CreatedApiKey>
@@ -171,6 +176,12 @@ export interface TavshilApi {
   getContacts(): Promise<Household[]>
   getPerson(personId: Id): Promise<{ person: Person; household: Household }>
   addPersonNote(personId: Id, note: string): Promise<void>
+  /** Removes a person who has no account. */
+  deletePerson(personId: Id): Promise<void>
+  /** Folds a duplicate in your household into the person who stays. */
+  mergePerson(personId: Id, intoPersonId: Id): Promise<void>
+  /** Deletes a contact household and everyone in it. */
+  deleteContactHousehold(householdId: Id): Promise<void>
   /** In your household, in a contact household, or (with `newContactHousehold`) in a new one. */
   addPerson(
     input: NewPerson & { contactHouseholdId?: Id; newContactHousehold?: string },

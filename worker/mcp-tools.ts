@@ -518,7 +518,7 @@ export const TOOLS: Tool[] = [
     name: 'save_person',
     title: 'Save a person',
     description:
-      "Create or edit a person: in the household, or in a contact household (contactHouseholdId), or start a new contact household with newContactHousehold (\"the Levi family\"). Kids are plain persons (isChild). For a kid, give birthDate (YYYY-MM-DD) so they age automatically, or just age if the birthday isn’t known (stored as an estimate, to replace with the real birthday later). Age scales portions down and raises kid-friendly dishes in suggestions. spicy: 'yes' or 'no' for whether they can eat spicy food (null clears it); ask, never assume it from age. A spicy dish is flagged for anyone marked 'no'. A new person can carry constraints and rules in the same call (read allergies back and confirm first); to change an existing person's, use set_constraints. Pass personId to rename; remove: true deletes a person. Everyone in the host’s circle is a contact, visible only to the host’s household.",
+      "Create or edit a person: in the household, or in a contact household (contactHouseholdId), or start a new contact household with newContactHousehold (\"the Levi family\"). Kids are plain persons (isChild). For a kid, give birthDate (YYYY-MM-DD) so they age automatically, or just age if the birthday isn’t known (stored as an estimate, to replace with the real birthday later). Age scales portions down and raises kid-friendly dishes in suggestions. spicy: 'yes' or 'no' for whether they can eat spicy food (null clears it); ask, never assume it from age. A spicy dish is flagged for anyone marked 'no'. A new person can carry constraints and rules in the same call (read allergies back and confirm first); to change an existing person's, use set_constraints. Pass personId to rename; remove: true deletes a person who has no account (a member with an account is removed by the household’s owner in the app’s Settings), and removeContactHouseholdId deletes a whole contact household; neither can be undone, so confirm first. If someone in the host’s household is listed twice (added by name, then joined with an account), pass the entry without an account as personId and the one to keep as mergeIntoPersonId: everything moves over. Everyone in the host’s circle is a contact, visible only to the host’s household.",
     input: z.object({
       personId: S.id.optional(),
       name: z.string().min(1).max(100).optional(),
@@ -543,6 +543,9 @@ export const TOOLS: Tool[] = [
       rules: z.array(z.string()).optional().describe('For a new person: opt-in rules'),
       remove: z.boolean().optional(),
       removeContactHouseholdId: S.id.optional(),
+      mergeIntoPersonId: S.id
+        .optional()
+        .describe('With personId: that person is a duplicate of this one and is merged into it'),
     }),
     run: async (c, a) => {
       if (a.removeContactHouseholdId)
@@ -550,6 +553,13 @@ export const TOOLS: Tool[] = [
           'Contact removed.',
           await people.deleteContactHousehold(c.db, c.actor, a.removeContactHouseholdId),
         )
+      if (a.mergeIntoPersonId) {
+        if (!a.personId) throw invalid('Pass the duplicate as personId')
+        return ok(
+          'People merged.',
+          await people.mergePeople(c.db, c.actor, a.personId, a.mergeIntoPersonId),
+        )
+      }
       if (a.remove && a.personId)
         return ok('Person removed.', await people.deletePerson(c.db, c.actor, a.personId))
       const p = await people.savePerson(c.db, c.actor, {

@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import React, { useEffect, useState } from 'react'
 import { Platform, Share, StyleSheet, View } from 'react-native'
 
@@ -15,12 +16,20 @@ import {
 } from '@/components'
 import { signOut, useAccount } from '@/features/account/store'
 import { api } from '@/lib/api/client'
-import { stale, useApiKeys, useApiMutation, useHouseholdInfo, usePrefs } from '@/lib/api/hooks'
+import {
+  stale,
+  useApiKeys,
+  useApiMutation,
+  useHouseholdInfo,
+  usePrefs,
+  useRemoveMember,
+} from '@/lib/api/hooks'
 import type { CreatedApiKey } from '@/lib/api/types'
 import { MCP_URL, OPENAPI_URL, REST_URL } from '@/lib/config'
 import { previewAlarm, stopAlarm } from '@/features/cook/alarm'
 import { canNotify } from '@/features/cook/notifications'
-import { INVITES, REMINDERS, SIRI } from '@/lib/strings'
+import { confirmAction } from '@/lib/confirm'
+import { INVITES, REMINDERS, REMOVE, SIRI } from '@/lib/strings'
 import { expiresIn } from '@/lib/invites'
 import { reminders } from '@/features/siri/reminders'
 import { ALARM_SOUNDS } from '@/features/cook/sounds'
@@ -225,7 +234,15 @@ function PeopleCard() {
   const [link, setLink] = useState<{ url: string; message: string } | null>(null)
   const create = useApiMutation(() => api.createInvite(), stale.settings)
   const revoke = useApiMutation((id: string) => api.revokeInvite(id), stale.settings)
+  const remove = useRemoveMember()
+  const qc = useQueryClient()
+  // The whole household changes under every cached query.
+  const leave = useMutation({
+    mutationFn: () => api.leaveHousehold(),
+    onSuccess: () => qc.resetQueries(),
+  })
   if (!data) return null
+  const problem = (create.error ?? remove.error ?? leave.error) as Error | null
 
   const invite = async () => {
     const made = await create.mutateAsync(undefined)
@@ -246,6 +263,25 @@ function PeopleCard() {
           key={m.userId}
           title={m.isYou ? `${m.name} (${INVITES.you})` : m.name}
           subtitle={m.role === 'owner' ? INVITES.owner : INVITES.member}
+          right={
+            data.isOwner && !m.isYou ? (
+              <Button
+                label={REMOVE.remove}
+                accessibilityLabel={REMOVE.personTitle(m.name)}
+                variant="danger"
+                small
+                loading={remove.isPending && remove.variables?.userId === m.userId}
+                onPress={() =>
+                  confirmAction({
+                    title: REMOVE.personTitle(m.name),
+                    message: REMOVE.memberBody(m.name),
+                    action: REMOVE.remove,
+                    onConfirm: () => remove.mutate(m),
+                  })
+                }
+              />
+            ) : undefined
+          }
           last={i === data.members.length - 1 && !data.pendingInvites.length}
         />
       ))}
@@ -291,9 +327,9 @@ function PeopleCard() {
           </View>
         </View>
       ) : null}
-      {create.error ? (
+      {problem ? (
         <Text color={colors.danger} accessibilityRole="alert">
-          {(create.error as Error).message}
+          {problem.message}
         </Text>
       ) : null}
       <Button
@@ -301,6 +337,21 @@ function PeopleCard() {
         loading={create.isPending}
         onPress={() => void invite().catch(() => {})}
       />
+      {!data.isOwner ? (
+        <Button
+          label={REMOVE.leave}
+          variant="danger"
+          loading={leave.isPending}
+          onPress={() =>
+            confirmAction({
+              title: REMOVE.leaveTitle(data.name),
+              message: REMOVE.leaveBody,
+              action: 'Leave',
+              onConfirm: () => leave.mutate(),
+            })
+          }
+        />
+      ) : null}
     </Card>
   )
 }

@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams, type Href } from 'expo-router'
 import React, { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -20,10 +20,15 @@ import { api } from '@/lib/api/client'
 import {
   stale,
   useApiMutation,
+  useDeletePerson,
+  useHousehold,
+  useHouseholdInfo,
+  useMergePerson,
   useOptimisticMutation,
   usePerson,
   useRecipe,
   useRecipes,
+  useRemoveMember,
 } from '@/lib/api/hooks'
 import {
   PERIODS,
@@ -34,7 +39,10 @@ import {
   type ConstraintTagInput,
   type Person,
 } from '@/lib/api/types'
+import { confirmAction } from '@/lib/confirm'
 import { parseBirthInput, shortDate } from '@/lib/dates'
+import { REMOVE } from '@/lib/strings'
+import { useTabRouter } from '@/lib/tabRoute'
 import { colors, space } from '@/theme/tokens'
 
 import { constraintTone } from './PeopleScreen'
@@ -281,7 +289,89 @@ export function PersonScreen() {
           </Text>
         ))}
       </Card>
+
+      {household.isOwn && !p.isMember ? <MergeCard person={p} /> : null}
+      <RemovePerson person={p} household={household} />
     </Screen>
+  )
+}
+
+/** Someone added by name who later joined with an account is here twice: fold this entry into the other one. */
+function MergeCard({ person }: { person: Person }) {
+  const router = useTabRouter()
+  const others = (useHousehold().data?.people ?? []).filter((o) => o.id !== person.id)
+  const merge = useMergePerson()
+  if (!others.length) return null
+  return (
+    <Card tone="subtle">
+      <SectionHeader title={REMOVE.mergeTitle} hint={REMOVE.mergeHint(person.name)} />
+      <View style={styles.badges}>
+        {others.map((o) => (
+          <Pill
+            key={o.id}
+            label={o.isMember ? `${o.name} (${REMOVE.hasAccount})` : o.name}
+            onPress={() => {
+              if (merge.isPending) return
+              confirmAction({
+                title: REMOVE.mergeConfirmTitle(person.name, o.name),
+                message: REMOVE.mergeConfirmBody(o.name),
+                action: REMOVE.mergeAction,
+                onConfirm: () =>
+                  void merge
+                    .mutateAsync({ id: person.id, into: o.id })
+                    .then(() => router.replace(`/people/${o.id}` as Href))
+                    .catch(() => {}),
+              })
+            }}
+          />
+        ))}
+      </View>
+      {merge.error ? (
+        <Text color={colors.danger} accessibilityRole="alert">
+          {(merge.error as Error).message}
+        </Text>
+      ) : null}
+    </Card>
+  )
+}
+
+/** Anyone without an account can be removed; a member with one only by the owner, and never yourself. */
+function RemovePerson({ person, household }: { person: Person; household: Household }) {
+  const router = useTabRouter()
+  const info = useHouseholdInfo().data
+  const del = useDeletePerson()
+  const removeMember = useRemoveMember()
+  const member = person.isMember ? info?.members.find((m) => m.personId === person.id) : undefined
+  if (person.isMember && (!info?.isOwner || !member || member.isYou)) return null
+  const error = (del.error ?? removeMember.error) as Error | null
+  const done = () => router.replace(`/people/household/${household.id}` as Href)
+  return (
+    <View style={styles.remove}>
+      {error ? (
+        <Text color={colors.danger} accessibilityRole="alert">
+          {error.message}
+        </Text>
+      ) : null}
+      <Button
+        label={REMOVE.person}
+        variant="danger"
+        small
+        loading={del.isPending || removeMember.isPending}
+        onPress={() =>
+          confirmAction({
+            title: REMOVE.personTitle(person.name),
+            message: member
+              ? REMOVE.memberBody(person.name)
+              : REMOVE.personBody(person.name, household.name),
+            action: REMOVE.remove,
+            onConfirm: () =>
+              void (member ? removeMember.mutateAsync(member) : del.mutateAsync(person.id))
+                .then(done)
+                .catch(() => {}),
+          })
+        }
+      />
+    </View>
   )
 }
 
@@ -447,6 +537,7 @@ function RecordReaction({ person }: { person: Person }) {
 }
 
 const styles = StyleSheet.create({
+  remove: { gap: space.sm, alignItems: 'flex-start' },
   crow: { gap: 6, paddingVertical: space.xs },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   addNote: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'flex-end' },

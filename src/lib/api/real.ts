@@ -89,6 +89,7 @@ const info = (h: ServerHouseholdInfo): HouseholdInfo => ({
   isOwner: h.isOwner,
   members: (h.members ?? []).map((m) => ({
     userId: m.userId,
+    personId: m.personId,
     role: m.role,
     isYou: m.isYou,
     name: h.persons?.find((p) => p.userId === m.userId)?.name ?? 'Member',
@@ -205,10 +206,17 @@ export const realApi: TavshilApi = {
     await http.delete(`/household/invites/${id}`)
   },
   previewInvite: (token) => http.get<InvitePreview>(`/invites/${encodeURIComponent(token)}`),
-  acceptInvite: (token) =>
+  acceptInvite: (token, personId) =>
     http.post<{ householdId: string; joined: boolean }>(
       `/invites/${encodeURIComponent(token)}/accept`,
+      personId ? { personId } : {},
     ),
+  removeMember: async (userId) => {
+    await http.delete(`/household/members/${encodeURIComponent(userId)}`)
+  },
+  leaveHousehold: async () => {
+    await http.post('/household/leave')
+  },
   listApiKeys: async () => {
     const keys = await http.get<
       {
@@ -607,6 +615,16 @@ export const realApi: TavshilApi = {
 
   addPersonNote: async (id, text) => {
     await http.post(`/people/${id}/notes`, { text })
+  },
+
+  deletePerson: async (id) => {
+    await http.delete(`/people/${id}`)
+  },
+  mergePerson: async (id, intoPersonId) => {
+    await http.post(`/people/${id}/merge`, { intoPersonId })
+  },
+  deleteContactHousehold: async (id) => {
+    await http.delete(`/contacts/${id}`)
   },
 
   addPerson: async (input) =>

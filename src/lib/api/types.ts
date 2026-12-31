@@ -81,7 +81,7 @@ export interface Person {
   /** Linked ghost: the real user's profile, live. */
   link?: { profileName: string; mode: 'merge' | 'overwrite' }
   isChild?: boolean
-  /** A signed-in member of the household (cannot be removed). */
+  /** A member with their own account: only the owner can remove them (`removeMember`). */
   isMember?: boolean
   /** Opt-in combination and equipment rules (`no_fish_dairy`, ...). */
   rules?: string[]
@@ -668,6 +668,7 @@ export interface HouseholdInfo {
 
 export interface HouseholdMember {
   userId: string
+  personId: Id | null
   name: string
   role: 'owner' | 'member'
   isYou: boolean
@@ -691,6 +692,10 @@ export interface CreatedInvite {
 export interface InvitePreview {
   householdName: string
   expiresAt: number
+  /** Adults already in the household with no account: the joiner may be one of them. */
+  people: { id: Id; name: string }[]
+  /** The one whose name matches the joiner's, if exactly one does. */
+  suggestedPersonId: Id | null
 }
 
 export interface DisplayPrefs {

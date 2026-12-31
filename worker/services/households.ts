@@ -1,6 +1,6 @@
 import { todayIn } from '@beitecha/engine'
 import { ageOn, type HouseholdLocation as CoreLocation } from '@tavshil/core'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import * as s from '../db/schema'
 import {
@@ -14,6 +14,7 @@ import {
   type Db,
   type Via,
 } from './ctx'
+import { mergePersonStatements } from './personRows'
 
 /** Where a household is until it says otherwise. Reported as `locationSet: false`. */
 export const DEFAULT_LOCATION: CoreLocation = {
@@ -210,29 +211,73 @@ export async function revokeInvite(db: Db, actor: Actor, inviteId: string) {
   return { revoked: true }
 }
 
-/** What an invite link opens: the household's name, before the person decides to join. */
-export async function previewInvite(db: Db, token: string) {
+async function openInvite(db: Db, token: string) {
   const [inv] = await db
     .select()
     .from(s.householdInvites)
     .where(eq(s.householdInvites.token, token))
   if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < Date.now())
     throw notFound('Invite')
+  return inv
+}
+
+/** Adults the household added by name who have no account: any of them may be the person now joining. */
+const unclaimedAdults = (db: Db, householdId: string) =>
+  db
+    .select()
+    .from(s.persons)
+    .where(
+      and(
+        eq(s.persons.householdId, householdId),
+        isNull(s.persons.userId),
+        isNull(s.persons.deletedAt),
+        eq(s.persons.isChild, false),
+      ),
+    )
+    .orderBy(s.persons.createdAt)
+
+/** The one person whose full name, or else first name, matches. Null when nobody or more than one does. */
+export function matchByName<T extends { name: string }>(
+  people: T[],
+  name?: string | null,
+): T | null {
+  const norm = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ')
+  const wanted = norm(name ?? '')
+  if (!wanted) return null
+  const full = people.filter((p) => norm(p.name) === wanted)
+  if (full.length) return full.length === 1 ? full[0] : null
+  const first = people.filter((p) => norm(p.name).split(' ')[0] === wanted.split(' ')[0])
+  return first.length === 1 ? first[0] : null
+}
+
+/**
+ * What an invite link opens: the household's name, and who in it the joiner may already be (with a guess by name),
+ * so joining does not add them a second time.
+ */
+export async function previewInvite(db: Db, user: UserIdentity, token: string) {
+  const inv = await openInvite(db, token)
   const h = await loadHousehold(db, inv.householdId)
-  return { householdName: h.name, expiresAt: inv.expiresAt }
+  const people = await unclaimedAdults(db, h.id)
+  return {
+    householdName: h.name,
+    expiresAt: inv.expiresAt,
+    people: people.map((p) => ({ id: p.id, name: p.name })),
+    suggestedPersonId: matchByName(people, user.name)?.id ?? null,
+  }
 }
 
 /**
  * Joins the invite's household. The joiner's household of one is retired: their person, recipes and contacts move
- * with them (pantry, equipment and meals stay behind in the retired household).
+ * with them (pantry, equipment and meals stay behind in the retired household). `personId` says which person already
+ * in the household they are: the two are merged, so nobody is listed twice.
  */
-export async function acceptInvite(db: Db, user: UserIdentity, token: string) {
-  const [inv] = await db
-    .select()
-    .from(s.householdInvites)
-    .where(eq(s.householdInvites.token, token))
-  if (!inv || inv.revokedAt || inv.acceptedAt || inv.expiresAt < Date.now())
-    throw notFound('Invite')
+export async function acceptInvite(
+  db: Db,
+  user: UserIdentity,
+  token: string,
+  personId?: string | null,
+) {
+  const inv = await openInvite(db, token)
   const actor = await ensureActor(db, user, 'web')
   if (actor.householdId === inv.householdId) return { householdId: inv.householdId, joined: false }
   const current = await db
@@ -248,6 +293,25 @@ export async function acceptInvite(db: Db, user: UserIdentity, token: string) {
 
   const target = inv.householdId
   const old = actor.householdId
+  const claimed = personId
+    ? (await unclaimedAdults(db, target)).find((p) => p.id === personId)
+    : undefined
+  if (personId && !claimed) throw notFound('Person')
+  const [self] = await db
+    .select()
+    .from(s.persons)
+    .where(
+      and(
+        eq(s.persons.householdId, old),
+        eq(s.persons.userId, user.id),
+        isNull(s.persons.deletedAt),
+      ),
+    )
+  const claim = !claimed
+    ? []
+    : self
+      ? mergePersonStatements(db, claimed, self)
+      : [db.update(s.persons).set({ userId: user.id }).where(eq(s.persons.id, claimed.id))]
   await db.batch([
     db
       .update(s.persons)
@@ -278,6 +342,7 @@ export async function acceptInvite(db: Db, user: UserIdentity, token: string) {
       .update(s.householdInvites)
       .set({ acceptedBy: user.id, acceptedAt: Date.now() })
       .where(eq(s.householdInvites.id, inv.id)),
+    ...(claim as []),
   ])
   return { householdId: target, joined: true }
 }
@@ -292,8 +357,82 @@ export async function leaveHousehold(db: Db, user: UserIdentity, actor: Actor) {
   if (members.length <= 1) throw conflict('You are the only member of this household.')
   if (h.ownerUserId === actor.userId)
     throw forbidden('Transfer ownership to another member before leaving.')
+  return { householdId: await moveOut(db, h.id, user) }
+}
+
+/**
+ * The owner removes a member who has an account. The same as that member leaving: they get a household of their own
+ * with their own person and recipes, and lose access to this one.
+ */
+export async function removeMember(db: Db, actor: Actor, userId: string) {
+  const h = await loadHousehold(db, actor.householdId)
+  if (h.ownerUserId !== actor.userId) throw forbidden('Only the household owner can do this.')
+  if (userId === actor.userId) throw invalid('You cannot remove yourself from your own household.')
+  const [m] = await db
+    .select()
+    .from(s.householdMembers)
+    .where(
+      and(
+        eq(s.householdMembers.householdId, h.id),
+        eq(s.householdMembers.userId, userId),
+        isNull(s.householdMembers.deletedAt),
+      ),
+    )
+  if (!m) throw notFound('Member')
+  const [p] = await db
+    .select({ name: s.persons.name })
+    .from(s.persons)
+    .where(
+      and(
+        eq(s.persons.householdId, h.id),
+        eq(s.persons.userId, userId),
+        isNull(s.persons.deletedAt),
+      ),
+    )
+  await moveOut(db, h.id, { id: userId, name: p?.name })
+  return getHousehold(db, actor)
+}
+
+/** Moves a member, with their person and recipes, into a new household of one. Returns its id. */
+async function moveOut(db: Db, householdId: string, user: UserIdentity): Promise<string> {
+  const h = { id: householdId }
   const newId = ulid()
   await db.batch([
+    // They no longer count at meals here that are still to come; what was already served stays history.
+    db
+      .update(s.mealAttendees)
+      .set({ deletedAt: Date.now() })
+      .where(
+        and(
+          isNull(s.mealAttendees.deletedAt),
+          inArray(
+            s.mealAttendees.mealId,
+            db
+              .select({ id: s.meals.id })
+              .from(s.meals)
+              .where(and(eq(s.meals.householdId, h.id), isNull(s.meals.settledAt))),
+          ),
+          inArray(
+            s.mealAttendees.personId,
+            db
+              .select({ id: s.persons.id })
+              .from(s.persons)
+              .where(and(eq(s.persons.householdId, h.id), eq(s.persons.userId, user.id))),
+          ),
+        ),
+      ),
+    // An invite they made would let them (or whoever they sent it to) back in.
+    db
+      .update(s.householdInvites)
+      .set({ revokedAt: Date.now() })
+      .where(
+        and(
+          eq(s.householdInvites.householdId, h.id),
+          eq(s.householdInvites.createdBy, user.id),
+          isNull(s.householdInvites.acceptedAt),
+          isNull(s.householdInvites.revokedAt),
+        ),
+      ),
     db
       .update(s.householdMembers)
       .set({ deletedAt: Date.now() })
@@ -308,7 +447,7 @@ export async function leaveHousehold(db: Db, user: UserIdentity, actor: Actor) {
       .set({ householdId: newId })
       .where(and(eq(s.recipes.householdId, h.id), eq(s.recipes.ownerUserId, user.id))),
   ])
-  return { householdId: newId }
+  return newId
 }
 
 export async function transferOwnership(db: Db, actor: Actor, toUserId: string) {

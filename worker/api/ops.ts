@@ -126,6 +126,17 @@ export const operations: Operation[] = [
     run: (c) => households.leaveHousehold(c.db, c.user, c.actor),
   }),
   op({
+    id: 'removeMember',
+    method: 'delete',
+    path: '/household/members/:userId',
+    tag: 'Household',
+    scope: 'write',
+    webOnly: true,
+    summary: 'Remove a member who has an account (owner only); they keep their own recipes',
+    input: z.object({ userId: S.id }),
+    run: (c, i) => households.removeMember(c.db, c.actor, i.userId),
+  }),
+  op({
     id: 'transferOwnership',
     method: 'post',
     path: '/household/transfer',
@@ -143,9 +154,9 @@ export const operations: Operation[] = [
     tag: 'Household',
     scope: 'read',
     webOnly: true,
-    summary: 'What an invite link opens (the household name)',
+    summary: 'What an invite link opens: the household name, and who in it you may already be',
     input: z.object({ token: z.string() }),
-    run: (c, i) => households.previewInvite(c.db, i.token),
+    run: (c, i) => households.previewInvite(c.db, c.user, i.token),
   }),
   op({
     id: 'acceptInvite',
@@ -155,8 +166,16 @@ export const operations: Operation[] = [
     scope: 'write',
     webOnly: true,
     summary: 'Join the household an invite link belongs to',
-    input: z.object({ token: z.string() }),
-    run: (c, i) => households.acceptInvite(c.db, c.user, i.token),
+    input: z.object({
+      token: z.string(),
+      personId: S.id
+        .nullable()
+        .optional()
+        .describe(
+          'The person already in the household who is you (from the preview): merged with you',
+        ),
+    }),
+    run: (c, i) => households.acceptInvite(c.db, c.user, i.token, i.personId),
   }),
   op({
     id: 'getPrefs',
@@ -264,6 +283,18 @@ export const operations: Operation[] = [
     summary: 'Remove a person (not a signed-in member)',
     input: idParam,
     run: (c, i) => people.deletePerson(c.db, c.actor, i.id),
+  }),
+  op({
+    id: 'mergePerson',
+    method: 'post',
+    path: '/people/:id/merge',
+    tag: 'People',
+    scope: 'write',
+    summary: 'Merge a duplicate person in your household into another; returns the one that stays',
+    description:
+      'Meals, constraints, rules, notes, likes and serving history move to `intoPersonId`, and this person is removed. A person with an account can only be the one that stays. Cannot be undone.',
+    input: idParam.extend({ intoPersonId: S.id }),
+    run: (c, i) => people.mergePeople(c.db, c.actor, i.id, i.intoPersonId),
   }),
   op({
     id: 'createContact',

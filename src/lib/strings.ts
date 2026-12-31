@@ -292,6 +292,37 @@ export const INVITES = {
     'You share your household with other people. Leave it first (Settings), then open the link again.',
   already: 'You’re already in this household.',
   goToPlan: 'Go to the plan',
+  whoTitle: 'Which one is you?',
+  whoHint: (household: string) =>
+    `These people are already listed in ${household}. Pick yourself so you aren’t added twice.`,
+  whoNone: 'None of these',
+} as const
+
+/** Removing people and households, and merging someone who is listed twice. */
+export const REMOVE = {
+  remove: 'Remove',
+  person: 'Remove from household',
+  personTitle: (name: string) => `Remove ${name}?`,
+  personBody: (name: string, household: string) =>
+    `${name} comes off ${household} and every meal. Their constraints, notes, likes and history are deleted. This can’t be undone.`,
+  memberBody: (name: string) =>
+    `${name} loses access to your recipes, meals and lists, and gets a household of their own. They take the recipes they added and their own profile.`,
+  household: 'Delete household',
+  householdTitle: (name: string) => `Delete ${name}?`,
+  householdBody:
+    'Everyone in it comes off your meals, and their constraints, notes, likes and history are deleted. This can’t be undone.',
+  leave: 'Leave household',
+  leaveTitle: (household: string) => `Leave ${household}?`,
+  leaveBody:
+    'You get a household of your own, with your profile and the recipes you added. Meals, contacts, lists and everyone else’s recipes stay here.',
+  mergeTitle: 'Listed twice?',
+  mergeHint: (name: string) =>
+    `If ${name} is also here under another entry, pick it. Constraints, notes, meals and history move there, and this entry goes away.`,
+  mergeAction: 'Merge',
+  mergeConfirmTitle: (from: string, into: string) => `Merge ${from} into ${into}?`,
+  mergeConfirmBody: (into: string) =>
+    `Everything saved here moves to ${into}, and this entry is removed. This can’t be undone.`,
+  hasAccount: 'has an account',
 } as const
 
 /** Add items to the shopping list by Siri (iOS only): Siri writes to a Reminders list, Tavshil moves them over. */

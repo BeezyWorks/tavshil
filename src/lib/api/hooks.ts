@@ -571,6 +571,69 @@ export function useAddPeople(household: { id: Id; isOwn: boolean }) {
 }
 
 /**
+ * Removing people changes who is at every meal. The person's own query is left alone: their page is still open for a
+ * moment, and refetching someone who is gone would only fail.
+ */
+const afterRemoval: QueryKey[] = [
+  ['household'],
+  ['contacts'],
+  ['info'],
+  ['recipes'],
+  ...stale.planMenu,
+]
+
+function useRemoval<A>(
+  fn: (arg: A) => Promise<void>,
+  /** Edits the cached households so the person or household is gone at once. */
+  edit: (h: Household, arg: A) => Household | null,
+  /** A person who changed and is worth refetching. */
+  changed?: (arg: A) => Id | undefined,
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (_r, arg) => {
+      qc.setQueryData<Household>(['household'], (old) => old && (edit(old, arg) ?? old))
+      qc.setQueryData<Household[]>(['contacts'], (old) =>
+        old?.map((h) => edit(h, arg)).filter((h): h is Household => !!h),
+      )
+      const person = changed?.(arg)
+      void invalidate(qc, [...afterRemoval, ...(person ? [['person', person]] : [])])
+    },
+  })
+}
+
+const without = (h: Household, personId: Id | null): Household => ({
+  ...h,
+  people: h.people.filter((p) => p.id !== personId),
+})
+
+/** Remove a person with no account (yours or a contact's). */
+export const useDeletePerson = () => useRemoval((id: Id) => api.deletePerson(id), without)
+
+/** Remove a member who has an account (owner only). */
+export const useRemoveMember = () =>
+  useRemoval(
+    (m: { userId: string; personId: Id | null }) => api.removeMember(m.userId),
+    (h, m) => without(h, m.personId),
+  )
+
+/** Fold a duplicate into the person who stays. */
+export const useMergePerson = () =>
+  useRemoval(
+    (a: { id: Id; into: Id }) => api.mergePerson(a.id, a.into),
+    (h, a) => without(h, a.id),
+    (a) => a.into,
+  )
+
+/** Delete a contact household and everyone in it. */
+export const useDeleteHousehold = () =>
+  useRemoval(
+    (id: Id) => api.deleteContactHousehold(id),
+    (h, id) => (h.id === id && !h.isOwn ? null : h),
+  )
+
+/**
  * A version edit as the recipe page will show it once saved. Ingredients and steps are left for the server
  * (it structures them), so only the plain fields change here; the refetch after the save fills in the rest.
  */

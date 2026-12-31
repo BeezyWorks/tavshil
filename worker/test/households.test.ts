@@ -226,3 +226,162 @@ describe('one household per user', () => {
     expect((await api('re-member', 'GET', '/household')).id).toBe(home.id)
   })
 })
+
+describe('someone added by name who then joins with an account', () => {
+  const nut = { tagType: 'allergen', tag: 'peanut' }
+  const join = async (owner: string, who: string, personId?: string | null) => {
+    const invite = await api(owner, 'POST', '/household/invites', {}, 201)
+    return call('POST', `/api/invites/${invite.token}/accept`, { personId }, who)
+  }
+
+  it('is offered as a match by name and merged on joining, keeping constraints, notes and meals', async () => {
+    const date = await nextFriday('dup-a')
+    const added = await api(
+      'dup-a',
+      'POST',
+      '/people',
+      { name: 'User', birthDate: '1990-01-02', constraints: [nut], rules: ['no_fish_meat'] },
+      201,
+    )
+    await api('dup-a', 'POST', '/people', { name: 'Kid', isChild: true }, 201)
+    await api('dup-a', 'POST', `/people/${added.id}/notes`, { text: 'Small portions' }, 201)
+    const meal = await api(
+      'dup-a',
+      'POST',
+      '/meals',
+      { date, name: 'Dinner', personIds: [added.id] },
+      201,
+    )
+    // They already entered the same allergy, and one more, about themselves.
+    const self = (await api('dup-b', 'GET', '/people')).household.people[0]
+    await api('dup-b', 'PUT', `/people/${self.id}/constraints`, {
+      add: [nut, { tagType: 'allergen', tag: 'sesame' }],
+    })
+
+    const invite = await api('dup-a', 'POST', '/household/invites', {}, 201)
+    const preview = await api('dup-b', 'GET', `/invites/${invite.token}`)
+    expect(preview.people).toEqual([{ id: added.id, name: 'User' }])
+    expect(preview.suggestedPersonId).toBe(added.id)
+    await api('dup-b', 'POST', `/invites/${invite.token}/accept`, { personId: added.id })
+
+    const people = (await api('dup-a', 'GET', '/people')).household.people
+    expect(people).toHaveLength(3)
+    const me = people.find((p: any) => p.userId === 'dup-b')
+    expect(me.id).toBe(self.id)
+    expect(me.birthDate).toBe('1990-01-02')
+    expect(me.constraints.map((c: any) => c.tag).sort()).toEqual(['peanut', 'sesame'])
+    expect(me.rules.map((r: any) => r.rule)).toEqual(['no_fish_meat'])
+    expect(me.notes.map((n: any) => n.text)).toEqual(['Small portions'])
+    const hosted = await api('dup-a', 'GET', `/meals/${meal.meal.id}/hosted`)
+    const members = hosted.households[0].members
+    expect(members.filter((m: any) => m.personId === self.id && m.present)).toHaveLength(1)
+    expect(members.some((m: any) => m.personId === added.id)).toBe(false)
+  })
+
+  it('refuses a person who is not in the household, and joins nobody', async () => {
+    const stranger = (await api('dup-x', 'GET', '/people')).household.people[0]
+    const home = await api('dup-c', 'GET', '/household')
+    expect((await join('dup-c', 'dup-d', stranger.id)).status).toBe(404)
+    expect((await api('dup-d', 'GET', '/household')).id).not.toBe(home.id)
+  })
+
+  it('merges a duplicate that already exists, never losing the stricter constraint', async () => {
+    const added = await api(
+      'dup-e',
+      'POST',
+      '/people',
+      { name: 'Rivka', constraints: [{ ...nut, severity: 'strict' }] },
+      201,
+    )
+    expect((await join('dup-e', 'dup-f')).status).toBe(200)
+    const account = (await api('dup-e', 'GET', '/people')).household.people.find(
+      (p: any) => p.userId === 'dup-f',
+    )
+    await api('dup-e', 'PUT', `/people/${account.id}/constraints`, {
+      add: [{ ...nut, severity: 'flexible' }],
+    })
+    // Both on one meal: they are one guest afterwards.
+    const date = await nextFriday('dup-e')
+    await api(
+      'dup-e',
+      'POST',
+      '/meals',
+      { date, name: 'Both', personIds: [added.id, account.id] },
+      201,
+    )
+    // The entry with the account is the one that stays.
+    await api('dup-e', 'POST', `/people/${account.id}/merge`, { intoPersonId: added.id }, 400)
+    const merged = await api('dup-e', 'POST', `/people/${added.id}/merge`, {
+      intoPersonId: account.id,
+    })
+    expect(merged.constraints.some((c: any) => c.severity === 'strict')).toBe(true)
+    const people = (await api('dup-e', 'GET', '/people')).household.people
+    expect(people.map((p: any) => p.userId).sort()).toEqual(['dup-e', 'dup-f'])
+    // Another household cannot reach either of them.
+    await api('dup-x', 'POST', `/people/${account.id}/merge`, { intoPersonId: added.id }, 404)
+  })
+})
+
+describe('removing people and households', () => {
+  it('lets only the owner remove a member, who keeps their own recipes and loses access', async () => {
+    const home = await api('rm-a', 'GET', '/household')
+    const invite = await api('rm-a', 'POST', '/household/invites', {}, 201)
+    await api('rm-b', 'POST', `/invites/${invite.token}/accept`, {})
+    const recipe = { servings: 4, title: 'B cake', ingredients: ['2 eggs'], steps: ['Bake'] }
+    await api('rm-b', 'POST', '/recipes/import', recipe, 201)
+    const wayBack = await api('rm-b', 'POST', '/household/invites', {}, 201)
+    const date = await nextFriday('rm-a')
+    const meal = await api('rm-a', 'POST', '/meals', { date, name: 'Dinner' }, 201)
+
+    await api('rm-b', 'DELETE', '/household/members/rm-a', undefined, 403)
+    await api('rm-a', 'DELETE', '/household/members/rm-a', undefined, 400)
+    await api('rm-a', 'DELETE', '/household/members/nobody', undefined, 404)
+    const after = await api('rm-a', 'DELETE', '/household/members/rm-b')
+    expect(after.members.map((m: any) => m.userId)).toEqual(['rm-a'])
+    expect(after.persons).toHaveLength(1)
+
+    const theirs = await api('rm-b', 'GET', '/household')
+    expect(theirs.id).not.toBe(home.id)
+    expect(theirs.persons.map((p: any) => p.userId)).toEqual(['rm-b'])
+    expect((await api('rm-b', 'GET', '/recipes')).total).toBe(1)
+    expect((await call('GET', `/api/meals/${meal.meal.id}`, undefined, 'rm-b')).status).toBe(404)
+    // An invite they made earlier does not let them back in.
+    await api('rm-b', 'POST', `/invites/${wayBack.token}/accept`, {}, 404)
+    // The meal can still be edited.
+    const p = await api('rm-a', 'POST', '/people', { name: 'New' }, 201)
+    await api('rm-a', 'PATCH', `/meals/${meal.meal.id}`, { addPersonIds: [p.id] })
+  })
+
+  it('removes a person and a contact household from meals too', async () => {
+    const contact = await api(
+      'rm-c',
+      'POST',
+      '/contacts',
+      { name: 'The Levins', people: [{ name: 'Dana' }, { name: 'Avi' }] },
+      201,
+    )
+    const [dana, avi] = contact.people
+    const date = await nextFriday('rm-c')
+    const meal = await api(
+      'rm-c',
+      'POST',
+      '/meals',
+      { date, name: 'Dinner', personIds: [dana.id, avi.id] },
+      201,
+    )
+    await api('rm-c', 'DELETE', `/people/${dana.id}`)
+    await api('rm-c', 'GET', `/people/${dana.id}`, undefined, 404)
+    const kid = await api('rm-c', 'POST', '/people', { name: 'Kid' }, 201)
+    await api('rm-c', 'PATCH', `/meals/${meal.meal.id}`, { addPersonIds: [kid.id] })
+
+    await api('rm-x', 'DELETE', `/contacts/${contact.id}`, undefined, 404)
+    await api('rm-c', 'DELETE', `/contacts/${contact.id}`)
+    expect((await api('rm-c', 'GET', '/people')).contacts).toHaveLength(0)
+    await api('rm-c', 'GET', `/people/${avi.id}`, undefined, 404)
+    const hosted = await api('rm-c', 'GET', `/meals/${meal.meal.id}/hosted`)
+    expect(hosted.households.map((h: any) => h.isHost)).toEqual([true])
+    // Your own household is not a contact.
+    const home = await api('rm-c', 'GET', '/household')
+    await api('rm-c', 'DELETE', `/contacts/${home.id}`, undefined, 404)
+  })
+})

@@ -3,8 +3,11 @@ import React, { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { Badge, Button, Card, ConstraintText, ListRow, Loading, Screen, Text } from '@/components'
-import { useAddPeople, useContacts, useHousehold } from '@/lib/api/hooks'
+import { useAddPeople, useContacts, useDeleteHousehold, useHousehold } from '@/lib/api/hooks'
 import type { Household } from '@/lib/api/types'
+import { confirmAction } from '@/lib/confirm'
+import { REMOVE } from '@/lib/strings'
+import { useTabRouter } from '@/lib/tabRoute'
 import { colors, space } from '@/theme/tokens'
 
 import { AddPeopleSheet } from './AddPeopleSheet'
@@ -69,7 +72,40 @@ export function HouseholdScreen() {
           Together: <ConstraintText constraints={combinedConstraints(h.people)} />
         </Text>
       ) : null}
+      {h.isOwn ? null : <DeleteHousehold household={h} />}
     </Screen>
+  )
+}
+
+function DeleteHousehold({ household }: { household: Household }) {
+  const router = useTabRouter()
+  const remove = useDeleteHousehold()
+  return (
+    <View style={styles.remove}>
+      {remove.error ? (
+        <Text color={colors.danger} accessibilityRole="alert">
+          {(remove.error as Error).message}
+        </Text>
+      ) : null}
+      <Button
+        label={REMOVE.household}
+        variant="danger"
+        small
+        loading={remove.isPending}
+        onPress={() =>
+          confirmAction({
+            title: REMOVE.householdTitle(household.name),
+            message: REMOVE.householdBody,
+            action: 'Delete',
+            onConfirm: () =>
+              void remove
+                .mutateAsync(household.id)
+                .then(() => router.replace('/people'))
+                .catch(() => {}),
+          })
+        }
+      />
+    </View>
   )
 }
 
@@ -88,4 +124,5 @@ function AddToHousehold({ household, onDone }: { household: Household; onDone: (
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2, alignItems: 'center' },
+  remove: { gap: space.sm, alignItems: 'flex-start' },
 })

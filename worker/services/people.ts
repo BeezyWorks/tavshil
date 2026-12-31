@@ -9,6 +9,7 @@ import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 
 import * as s from '../db/schema'
 import {
+  batch,
   chunks,
   forbidden,
   inChunks,
@@ -26,6 +27,7 @@ import {
   ruleToCore,
   validateConstraintTag,
 } from './mappers'
+import { mergePersonStatements, retirePeopleStatements } from './personRows'
 
 type PersonRow = typeof s.persons.$inferSelect
 type HouseholdRow = typeof s.households.$inferSelect
@@ -554,9 +556,31 @@ export async function savePerson(db: Db, actor: Actor, input: SavePersonInput) {
 export async function deletePerson(db: Db, actor: Actor, personId: string) {
   const acc = await requirePerson(db, actor, personId)
   if (acc.person.userId)
-    throw forbidden('A signed-in member cannot be deleted; use leave household.')
-  await db.update(s.persons).set({ deletedAt: Date.now() }).where(eq(s.persons.id, personId))
+    throw forbidden(
+      'This person has their own account. The household owner can remove them as a member instead.',
+    )
+  await batch(db, retirePeopleStatements(db, [personId]))
   return { deleted: true }
+}
+
+/**
+ * Two entries for the same human in your household (usually: added by name first, then they joined with an account).
+ * `personId` is folded into `intoPersonId` and goes away. An entry with an account is always the one that stays.
+ */
+export async function mergePeople(db: Db, actor: Actor, personId: string, intoPersonId: string) {
+  if (personId === intoPersonId) throw invalid('Pick two different people to merge')
+  const from = await requirePerson(db, actor, personId)
+  const into = await requirePerson(db, actor, intoPersonId)
+  if (from.relation !== 'own' || into.relation !== 'own')
+    throw invalid('Only people in your own household can be merged')
+  if (from.person.userId)
+    throw invalid(
+      into.person.userId
+        ? 'Both of these people have their own accounts, so they cannot be merged'
+        : 'The person with an account is the one to keep: merge the other one into them',
+    )
+  await batch(db, mergePersonStatements(db, from.person, into.person))
+  return (await getPerson(db, actor, intoPersonId)).person
 }
 
 export type NewMember = Omit<
@@ -599,12 +623,17 @@ export async function createContactHousehold(
 
 export async function deleteContactHousehold(db: Db, actor: Actor, householdId: string) {
   const [g] = await db.select().from(s.households).where(eq(s.households.id, householdId))
-  if (!g || !g.isGhost || g.ghostOfHouseholdId !== actor.householdId) throw notFound('Contact')
-  await db.batch([
+  if (!g || g.deletedAt || !g.isGhost || g.ghostOfHouseholdId !== actor.householdId)
+    throw notFound('Contact')
+  const ids = await householdPersonIds(db, householdId)
+  await batch(db, [
+    ...chunks(ids).flatMap((part) => retirePeopleStatements(db, part)),
     db
-      .update(s.persons)
+      .update(s.mealHouseholds)
       .set({ deletedAt: Date.now() })
-      .where(eq(s.persons.householdId, householdId)),
+      .where(
+        and(eq(s.mealHouseholds.householdId, householdId), isNull(s.mealHouseholds.deletedAt)),
+      ),
     db.update(s.households).set({ deletedAt: Date.now() }).where(eq(s.households.id, householdId)),
   ])
   return { deleted: true }

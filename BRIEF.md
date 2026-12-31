@@ -30,7 +30,9 @@ Primary interface is the user's own AI, through the MCP server or a skill + REST
 - **Ownership**:
   - **Recipes belong to the user who created them.** The household has full read/write access to every member's recipes.
   - **Everything else belongs to the household owner**: the use-soon list, equipment, plans, contacts and notes. Members (a spouse) get full read/write access to all of it, notes included. Ownership is transferable.
-- **Leaving a household**: the leaver gets a new household of their own and takes **their own recipes**. Recipes other members wrote stay behind; to keep one, the leaver asks its author to share it (§10). The use-soon list, equipment, plans and contacts stay with the household.
+- **Leaving a household**: the leaver gets a new household of their own and takes **their own recipes**. Recipes other members wrote stay behind; to keep one, the leaver asks its author to share it (§10). The use-soon list, equipment, plans and contacts stay with the household. The **owner can remove a member**, with the same result as that member leaving. Either way they come off meals still to come.
+- **Removing people**: a person with no account can be removed by anyone in the household, and a contact household can be deleted whole. What was entered about them goes too, and cannot be brought back.
+- **One entry per human**: someone is often added by name before they have an account. When they join by invite they are asked which of the adults without an account they are (a single name match is picked already), and the two entries become one: constraints are combined, never lost, and meals, notes, likes and serving history carry over. An entry that is already doubled can be merged from the person’s page or by the AI (`save_person`).
 - **Location**: each household has a location, used by the calendar engine (Israel vs diaspora, zmanim, holiday dates).
 
 ### Contacts (ghosts)
