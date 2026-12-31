@@ -1,3 +1,10 @@
+# [3.13.0](https://github.com/BeezyWorks/tavshil/compare/v3.12.2...v3.13.0) (2026-12-31)
+
+
+### Features
+
+* **app:** delete households, remove people, and merge someone listed twice ([9f66ccd](https://github.com/BeezyWorks/tavshil/commit/9f66ccd7be847932000bbacdab011d8cb63a2f78))
+
 ## [3.12.2](https://github.com/BeezyWorks/tavshil/compare/v3.12.1...v3.12.2) (2026-12-30)
 
 
