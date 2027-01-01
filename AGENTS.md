@@ -36,6 +36,16 @@ the web UI covers browsing, editing, the menu, the shopping list and cooking mod
   Tavshil goes quiet on that phone once Sync Timers reports the alarm set. The Worker reaches it over the `TIMERS`
   service binding (`worker/services/timers.ts`) and stores nothing. Deploy the Timers Worker before a Tavshil that needs
   something new from it.
+- **Live updates** (`worker/live.ts`, `src/lib/api/live.ts`). One `HouseholdLive` Durable Object per household holds its
+  open apps' WebSockets (`GET /api/live`). Every successful write (REST or MCP) publishes topics taken from the
+  operation's tag or the tool's name; other apps refetch those queries. No data goes over the socket. A new tag or write
+  tool needs a topic (`live.test.ts` checks).
+- **Shopping ticks** go through a saved queue (`src/lib/api/ticks.ts`), not a mutation: use `tickLine`. Anything that
+  sets `['shopping']` from the server goes through `withTicks`.
+- **The offline warm-up** (`offline.ts`) waits for the first screen, then fetches only recipes whose `changedAt` moved.
+  Any write to a recipe must bump the recipe's or version's `updated_at` (`writeEdit` does).
+- **Moving the database** (`scripts/move-db.mjs <name> <id>`): deploy with `READ_ONLY=1`, run it, change `database_id`,
+  deploy without `READ_ONLY`.
 - **Time is the household's time zone**, never the viewer's clock. Today/now come from the engine's `todayIn(tz)` with
   the household location's zone.
 - **Households are the unit; constraints live on individuals.** See BRIEF.md §3 for ownership rules.

@@ -137,13 +137,13 @@ const text = (m: number | undefined | null) =>
 export async function getPrepSchedule(
   db: Db,
   actor: Actor,
-  input: { from?: string; to?: string; mealIds?: string[] } = {},
+  input: { from?: string; to?: string; days?: number; mealIds?: string[] } = {},
 ) {
   await settlePassedMeals(db, actor.householdId)
   const loc = await householdLocation(db, actor.householdId)
   const today = todayIn(loc.timeZone)
   const from = input.from ?? today
-  const to = input.to ?? addDaysStr(from, 14)
+  const to = input.to ?? addDaysStr(from, input.days ?? 14)
   let inRange = await mealsInRange(db, actor.householdId, from, to)
   if (input.mealIds?.length) {
     const want = new Set(input.mealIds)

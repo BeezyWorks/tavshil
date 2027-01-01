@@ -1,7 +1,12 @@
+import type { HouseholdLive } from './live'
 import type { TimersBinding } from './services/timers'
 
 export interface Env {
   DB: D1Database
+  /** One object per household, holding its open apps' live connections (`live.ts`). */
+  LIVE?: DurableObjectNamespace<HouseholdLive>
+  /** "1" while the database is being moved: everything can be read and nothing changed (writes answer 503). */
+  READ_ONLY?: string
   /** Static assets (the exported Expo web app). */
   ASSETS: Fetcher
   /** Service binding to the accounts Worker (auth.baderech.app). Absent in plain local dev. */

@@ -3,7 +3,8 @@ import { ZodError, z } from 'zod'
 
 import { requireUser } from '../auth'
 import type { Env } from '../env'
-import { ApiError, HttpError, apiFail } from '../http'
+import { ApiError, HttpError, apiFail, readOnly } from '../http'
+import { dropLive, publishLive, topicsOfOperation } from '../live'
 import { countBadSecret } from '../ratelimit'
 import { openDb, type Actor, type Via } from '../services/ctx'
 import { ensureActor } from '../services/households'
@@ -69,6 +70,36 @@ export function describeIssues(err: ZodError): string {
     .join('; ')
 }
 
+/** Work the answer does not wait for. (Tests call the Worker without an execution context.) */
+function inBackground(c: Ctx, work: Promise<unknown>) {
+  try {
+    c.executionCtx.waitUntil(work)
+  } catch {
+    void work
+  }
+}
+
+/** Tells the household's other open apps what this write changed. */
+async function announce(c: Ctx, op: Operation, actor: Actor, input: unknown, result: unknown) {
+  await publishLive(
+    c.env,
+    actor.householdId,
+    topicsOfOperation(op),
+    c.req.header('x-tavshil-client') ?? null,
+  )
+  // Someone changed household: their other devices reconnect to the new one, which has a new member to show.
+  if (op.id === 'leaveHousehold') await dropLive(c.env, actor.householdId, actor.userId)
+  if (op.id === 'removeMember')
+    await dropLive(c.env, actor.householdId, (input as { userId: string }).userId)
+  if (op.id === 'acceptInvite') {
+    const joined = (result as { householdId?: string }).householdId
+    if (joined && joined !== actor.householdId) {
+      await dropLive(c.env, actor.householdId, actor.userId)
+      await publishLive(c.env, joined, topicsOfOperation(op))
+    }
+  }
+}
+
 function register(app: App, base: '/api' | '/v1', auth: (c: Ctx) => Promise<Auth>) {
   for (const op of operations) {
     if (base === '/v1' && op.webOnly) continue
@@ -89,6 +120,8 @@ function register(app: App, base: '/api' | '/v1', auth: (c: Ctx) => Promise<Auth
           'insufficient_scope',
           'This API key is read-only. Create a read-write key to change data.',
         )
+      const writes = op.needsWrite ? op.needsWrite(input as never) : op.scope === 'write'
+      if (writes && c.env.READ_ONLY === '1') throw readOnly()
       const db = openDb(c.env.DB)
       const actor: Actor = a
         ? await ensureActor(db, a.user, a.via)
@@ -103,6 +136,7 @@ function register(app: App, base: '/api' | '/v1', auth: (c: Ctx) => Promise<Auth
         },
         input as never,
       )
+      if (writes) inBackground(c, announce(c, op, actor, input, result))
       return c.json(result as object, (op.status ?? 200) as 200)
     }
     app.on(op.method.toUpperCase(), `${base}${op.path}`, handler)

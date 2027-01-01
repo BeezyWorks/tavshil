@@ -11,8 +11,8 @@ import {
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 
 import * as s from '../db/schema'
-import { loadCatalog, nameKey } from './catalog'
-import { clock, inChunks, invalid, notFound, type Actor, type Db } from './ctx'
+import { Catalog, loadCatalog, nameKey } from './catalog'
+import { batch, clock, inChunks, invalid, notFound, type Actor, type Db } from './ctx'
 import { householdLocation } from './households'
 import { displayCategory } from './mappers'
 import { buildContexts, settlePassedMeals } from './planning'
@@ -315,18 +315,39 @@ export async function updateShoppingList(db: Db, actor: Actor, input: ShoppingUp
   return getShoppingList(db, actor)
 }
 
+/** The catalog for an update that only ticks, orders or annotates: loaded just if a line has no stored row yet. */
+async function catalogFor(
+  db: Db,
+  actor: Actor,
+  input: ShoppingUpdate,
+  stored: { ingredientId: string | null }[],
+) {
+  const have = new Set(stored.map((r) => `ing:${r.ingredientId}`))
+  const keys = [
+    ...(input.check ?? []).map((c) => c.key),
+    ...(input.notes ?? []).map((n) => n.key),
+    ...(input.order ?? []),
+  ]
+  return keys.some((k) => k.startsWith('ing:') && !have.has(k))
+    ? loadCatalog(db, actor.householdId)
+    : new Catalog([], actor.householdId)
+}
+
 /** The edits of `updateShoppingList` without building the list; `added` is the line key each `addManual` became. */
 export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingUpdate) {
   const added: string[] = []
-  const [stored, catalog] = await Promise.all([
+  // The catalog is every ingredient there is; ticking or reordering lines already stored does not need it.
+  const needsCatalog = !!(input.addManual?.length || input.assign?.length || input.move?.length)
+  const [stored, loaded] = await Promise.all([
     db
       .select()
       .from(s.shoppingList)
       .where(
         and(eq(s.shoppingList.householdId, actor.householdId), isNull(s.shoppingList.deletedAt)),
       ),
-    loadCatalog(db, actor.householdId),
+    needsCatalog ? loadCatalog(db, actor.householdId) : null,
   ])
+  const catalog = loaded ?? (await catalogFor(db, actor, input, stored))
   // Every section named must exist before anything changes, so one misspelling does not leave half a batch applied.
   const refs = [
     ...(input.assign ?? []).map((a) => a.section),
@@ -438,11 +459,15 @@ export async function applyShoppingUpdate(db: Db, actor: Actor, input: ShoppingU
         .where(eq(s.shoppingList.id, r.id))
     }
   }
+  const checks = []
   for (const c of input.check ?? [])
-    await db
-      .update(s.shoppingList)
-      .set({ checked: c.checked })
-      .where(eq(s.shoppingList.id, (await row(c.key)).id))
+    checks.push(
+      db
+        .update(s.shoppingList)
+        .set({ checked: c.checked })
+        .where(eq(s.shoppingList.id, (await row(c.key)).id)),
+    )
+  await batch(db, checks)
   for (const n of input.notes ?? [])
     await db
       .update(s.shoppingList)

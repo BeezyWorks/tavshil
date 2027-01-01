@@ -5,6 +5,7 @@ import { mountApi, onError } from './api/router'
 import { appSiteAssociation } from './aasa'
 import { currentUser } from './auth'
 import type { Env } from './env'
+import { openLive } from './live'
 import { handleMcp } from './mcp'
 import { countBadSecret } from './ratelimit'
 import { eraseUserAccount } from './services/accounts'
@@ -12,8 +13,13 @@ import { openDb, sha256Hex } from './services/ctx'
 import { purgeRetired } from './services/purge'
 
 export type { Env } from './env'
+export { HouseholdLive } from './live'
 
 const app = new Hono<{ Bindings: Env }>()
+
+// Live updates: a WebSocket that says which kinds of data changed in the household. Before the middleware, because the
+// headers of a WebSocket handshake cannot be changed.
+app.get('/api/live', (c) => openLive(c.req.raw, c.env))
 
 // No page of ours may be framed (clickjacking).
 app.use('*', async (c, next) => {
@@ -31,7 +37,7 @@ app.use('*', async (c, next) => {
       status: 204,
       headers: {
         'access-control-allow-origin': origin,
-        'access-control-allow-headers': 'content-type, authorization',
+        'access-control-allow-headers': 'content-type, authorization, x-tavshil-client',
         'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       },
     })
@@ -64,6 +70,9 @@ app.post('/internal/account-deleted', async (c) => {
     return c.json({ error: { code: 'unauthorized', message: 'not allowed' } }, 401)
   }
   const body = (await c.req.json().catch(() => null)) as { userId?: unknown } | null
+  // Not done is not "ok": the accounts Worker must send it again.
+  if (c.env.READ_ONLY === '1')
+    return c.json({ error: { code: 'moving', message: 'try again soon' } }, 503)
   if (typeof body?.userId !== 'string' || !body.userId)
     return c.json({ error: { code: 'invalid', message: 'userId is required' } }, 400)
   await eraseUserAccount(openDb(c.env.DB), body.userId)
@@ -96,6 +105,7 @@ export default {
   fetch: app.fetch,
   // Daily (see `triggers` in wrangler.jsonc): erase what was deleted long enough ago (services/purge.ts).
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (env.READ_ONLY === '1') return
     ctx.waitUntil(
       purgeRetired(env.DB).then(
         (erased) => console.log('[purge]', JSON.stringify(erased)),

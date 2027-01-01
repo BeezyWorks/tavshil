@@ -36,3 +36,11 @@ export class ApiError extends HttpError {
 
 export const apiFail = (status: number, code: string, message: string, details?: unknown) =>
   Response.json({ error: { code, message, ...(details !== undefined && { details }) } }, { status })
+
+/** Every write while `READ_ONLY` is on. */
+export const readOnly = () =>
+  new ApiError(
+    503,
+    'moving',
+    'Tavshil is being updated. You can look but not change things for a few minutes.',
+  )

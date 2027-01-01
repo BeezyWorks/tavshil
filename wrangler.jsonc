@@ -26,6 +26,9 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Live updates: one object per household holds its open apps' WebSockets (worker/live.ts).
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "HouseholdLive" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HouseholdLive"] }],
   // Sessions are checked against the accounts Worker over a service binding. Cook timers go to the Timers Worker, whose
   // `TavshilTimers` class must be deployed before this Worker is.
   "services": [

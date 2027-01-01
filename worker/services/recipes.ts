@@ -338,7 +338,13 @@ export async function getVersion(db: Db, actor: Actor, versionId: string) {
   }
 }
 
-export async function getRecipe(db: Db, actor: Actor, recipeId: string) {
+/** `activity`: with each version's edit history and your household's reactions, as the recipe page shows them. */
+export async function getRecipe(
+  db: Db,
+  actor: Actor,
+  recipeId: string,
+  opts: { activity?: boolean } = {},
+) {
   const [recipe] = await db
     .select()
     .from(s.recipes)
@@ -360,15 +366,77 @@ export async function getRecipe(db: Db, actor: Actor, recipeId: string) {
     actor.householdId,
     vrows.map((v) => v.id),
   )
-  const prefs = await getPrefs(db, actor)
+  const ids = vrows.map((v) => v.id)
+  const [prefs, original, activity] = await Promise.all([
+    getPrefs(db, actor),
+    originalOf(db, recipe.id),
+    opts.activity ? versionActivity(db, actor, ids) : null,
+  ])
   return {
     id: recipe.id,
     title: recipe.title,
     ownerUserId: recipe.ownerUserId,
     /** Set when this is a copy saved from a public recipe: the link back to the original. */
-    original: await originalOf(db, recipe.id),
-    versions: vrows.map((v) => versionView(loaded.get(v.id)!, prefs.display)),
+    original,
+    versions: vrows.map((v) => ({
+      ...versionView(loaded.get(v.id)!, prefs.display),
+      ...activity?.get(v.id),
+    })),
   }
+}
+
+const HISTORY_LIMIT = 100
+
+/** The edit history and reactions of several versions, in two queries. */
+async function versionActivity(db: Db, actor: Actor, versionIds: string[]) {
+  const [edits, reactions] = await Promise.all([
+    inChunks(versionIds, (part) =>
+      db
+        .select({
+          versionId: s.versionEdits.versionId,
+          at: s.versionEdits.at,
+          via: s.versionEdits.via,
+          summary: s.versionEdits.summary,
+        })
+        .from(s.versionEdits)
+        .where(inArray(s.versionEdits.versionId, part))
+        .orderBy(desc(s.versionEdits.at)),
+    ),
+    inChunks(versionIds, (part) =>
+      db
+        .select({
+          versionId: s.reactions.versionId,
+          personId: s.reactions.personId,
+          personName: s.persons.name,
+          reaction: s.reactions.reaction,
+          note: s.reactions.note,
+          at: s.reactions.createdAt,
+        })
+        .from(s.reactions)
+        .innerJoin(s.persons, eq(s.persons.id, s.reactions.personId))
+        .where(
+          and(
+            inArray(s.reactions.versionId, part),
+            eq(s.reactions.layerHouseholdId, actor.householdId),
+            isNull(s.reactions.deletedAt),
+            isNull(s.persons.deletedAt),
+          ),
+        )
+        .orderBy(desc(s.reactions.createdAt)),
+    ),
+  ])
+  return new Map(
+    versionIds.map((id) => [
+      id,
+      {
+        history: edits
+          .filter((e) => e.versionId === id)
+          .slice(0, HISTORY_LIMIT)
+          .map(({ versionId: _v, ...e }) => e),
+        reactions: reactions.filter((r) => r.versionId === id).map(({ versionId: _v, ...r }) => r),
+      },
+    ]),
+  )
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -860,6 +928,12 @@ async function writeEdit(db: Db, actor: Actor, versionId: string, summary: strin
     summary,
     diff: diff as never,
   })
+  // An edit to the ingredients, steps or tags alone leaves the version's own row as it was. Its `updated_at` is what
+  // tells an app that its saved copy of the recipe is old (`changedAt` in search results).
+  await db
+    .update(s.recipeVersions)
+    .set({ updatedAt: Date.now() })
+    .where(eq(s.recipeVersions.id, versionId))
 }
 
 export interface SaveRecipeInput extends VersionInput {
@@ -1717,7 +1791,14 @@ export async function searchRecipes(db: Db, actor: Actor, input: SearchInput) {
     (input.offset ?? 0) + Math.min(input.limit ?? 50, 200),
   )
   const counts = new Map<string, number>()
-  for (const v of pool) counts.set(v.recipe.id, (counts.get(v.recipe.id) ?? 0) + 1)
+  const changed = new Map<string, number>()
+  for (const v of pool) {
+    counts.set(v.recipe.id, (counts.get(v.recipe.id) ?? 0) + 1)
+    changed.set(
+      v.recipe.id,
+      Math.max(changed.get(v.recipe.id) ?? 0, v.recipe.updatedAt, v.version.updatedAt),
+    )
+  }
   const summary = (v: LoadedVersion) => {
     const pc = pesachCheck(v)
     return {
@@ -1757,6 +1838,8 @@ export async function searchRecipes(db: Db, actor: Actor, input: SearchInput) {
       // The lead version's fields stay at the top level for simple clients.
       ...summary(lead),
       versionCount: counts.get(lead.recipe.id) ?? 1,
+      /** When the recipe or any of its versions last changed (ms). */
+      changedAt: changed.get(lead.recipe.id) ?? null,
       matchingVersionCount: rest.length + 1,
       versions: [lead, ...rest].map(summary),
     })),

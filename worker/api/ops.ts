@@ -488,9 +488,10 @@ export const operations: Operation[] = [
     path: '/recipes/:id',
     tag: 'Recipes',
     scope: 'read',
-    summary: 'A recipe with all its versions',
-    input: idParam,
-    run: (c, i) => recipes.getRecipe(c.db, c.actor, i.id),
+    summary:
+      'A recipe with all its versions; `activity=true` adds each version’s edit history and your household’s reactions',
+    input: idParam.extend({ activity: S.bool.optional() }),
+    run: (c, i) => recipes.getRecipe(c.db, c.actor, i.id, { activity: i.activity }),
   }),
   op({
     id: 'getVersion',
@@ -1114,6 +1115,13 @@ export const operations: Operation[] = [
     input: z.object({
       from: S.date.optional(),
       to: S.date.optional(),
+      days: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(92)
+        .optional()
+        .describe('How many days from `from`, without `to` (14)'),
       mealIds: S.ids.optional(),
     }),
     run: (c, i) => prep.getPrepSchedule(c.db, c.actor, i),
@@ -1160,8 +1168,17 @@ export const operations: Operation[] = [
       'Check lines off, reorder them, add manual lines or notes, or set where an item is bought',
     description:
       'A manual line that names a catalog ingredient merges with that ingredient’s planned line; adding what an unchecked line already says changes nothing. `addManual[].section` and `assign` remember the section per item (by ingredient, else by name), so it holds for planned and typed lines alike. `move` puts one line in another section for this trip only, leaving the remembered section alone.',
-    input: S.shoppingUpdateInput,
-    run: (c, i) => shopping.updateShoppingList(c.db, c.actor, i),
+    input: S.shoppingUpdateInput.extend({
+      reply: z
+        .enum(['list', 'none'])
+        .optional()
+        .describe('`none` answers `{ ok: true }` instead of the whole list, which is much quicker'),
+    }),
+    run: async (c, { reply, ...i }) => {
+      if (reply !== 'none') return shopping.updateShoppingList(c.db, c.actor, i)
+      await shopping.applyShoppingUpdate(c.db, c.actor, i)
+      return { ok: true }
+    },
   }),
 
   op({

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 import type { Env } from './env'
-import { ApiError } from './http'
+import { ApiError, readOnly } from './http'
+import { publishLive, topicsOfTool } from './live'
 import { INSTRUCTIONS, MEAL_PLANNING_PROMPT } from './mcp-text'
 import { TOOLS, type Tool } from './mcp-tools'
 import { TokenError, challenge, protectedResourceMetadata, verifyAccessToken } from './oauth'
@@ -105,12 +106,14 @@ async function callTool(env: Env, userId: string, id: unknown, params: unknown) 
     })
   }
   try {
+    if (!tool.readOnly && env.READ_ONLY === '1') throw readOnly()
     const db = openDb(env.DB)
     const actor = await ensureActor(db, { id: userId }, 'mcp')
     const out = await tool.run(
       { db, actor, publicUrl: env.PUBLIC_URL, timers: env.TIMERS },
       parsed.data as never,
     )
+    if (!tool.readOnly) await publishLive(env, actor.householdId, topicsOfTool(tool.name))
     const data = isObject(out.data) ? out.data : { result: out.data }
     return rpcResult(id, {
       content: [{ type: 'text', text: `${out.summary}\n\n${JSON.stringify(data)}` }],

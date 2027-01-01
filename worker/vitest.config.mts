@@ -23,6 +23,7 @@ export default defineConfig(async () => {
           compatibilityDate: '2026-08-22',
           compatibilityFlags: ['nodejs_compat'],
           d1Databases: ['DB'],
+          durableObjects: { LIVE: { className: 'HouseholdLive', useSQLite: true } },
           bindings: {
             TEST_MIGRATIONS: migrations,
             AUTH_URL: 'https://auth.test',
