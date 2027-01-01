@@ -1,3 +1,12 @@
+# [3.14.0](https://github.com/BeezyWorks/tavshil/compare/v3.13.0...v3.14.0) (2027-01-01)
+
+
+### Features
+
+* **app:** live sync, shopping ticks that cannot be lost, a lighter start, and the add box always in reach ([19e93db](https://github.com/BeezyWorks/tavshil/commit/19e93db46cd0d5faad25406f173cf758fb2a7e0c))
+* **app:** recipes search first, the week starts today, and a People tab ([5d778d7](https://github.com/BeezyWorks/tavshil/commit/5d778d7348dca7c0de0bd0265732280c88d0fe41))
+* **worker:** live updates, lighter shopping and recipe answers, read-only switch ([614ebfc](https://github.com/BeezyWorks/tavshil/commit/614ebfc80c0e0858f554d063263ea7d691619a39))
+
 # [3.13.0](https://github.com/BeezyWorks/tavshil/compare/v3.12.2...v3.13.0) (2026-12-31)
 
 
