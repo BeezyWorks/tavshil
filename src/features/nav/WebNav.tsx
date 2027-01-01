@@ -106,7 +106,7 @@ export function TopNav() {
   const router = useRouter()
   const { top } = useSafeAreaInsets()
   const badges = useBadges()
-  const active = sectionOf(path, true)
+  const active = sectionOf(path)
   return (
     <View style={[styles.top, { paddingTop: top + space.md }]} role="navigation">
       <View style={styles.side}>
@@ -141,13 +141,13 @@ export function TopNav() {
   )
 }
 
-/** Narrow web: bottom tabs. People and the rest live under More. */
+/** Narrow web: bottom tabs. */
 export function BottomTabs() {
   const path = usePathname()
   const router = useRouter()
   const { bottom } = useSafeAreaInsets()
   const badges = useBadges()
-  const active = sectionOf(path, false)
+  const active = sectionOf(path)
   return (
     <View
       style={[styles.tabs, { height: size.tabBarHeight + bottom, paddingBottom: bottom }]}

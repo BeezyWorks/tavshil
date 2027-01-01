@@ -1,19 +1,11 @@
 import React from 'react'
 
-import { Card, ListRow, Screen, useLayout } from '@/components'
-import { peopleIsATab } from '@/features/nav/sections'
+import { Card, ListRow, Screen } from '@/components'
 import { NAV, NAV_MENU } from '@/lib/strings'
 
-/** What is not a tab: People on phones, then Use soon, Kitchen, Settings, About. */
+/** What is not a tab: Use soon, Kitchen, Settings, About. */
 export function MoreScreen() {
-  const { wide } = useLayout()
-  const rows = [
-    ...(peopleIsATab(wide) ? [] : [NAV_MENU.people]),
-    NAV_MENU.useSoon,
-    NAV_MENU.kitchen,
-    NAV_MENU.settings,
-    NAV_MENU.about,
-  ]
+  const rows = [NAV_MENU.useSoon, NAV_MENU.kitchen, NAV_MENU.settings, NAV_MENU.about]
   return (
     <Screen title={NAV.more.label}>
       <Card>

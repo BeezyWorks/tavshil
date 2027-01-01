@@ -13,15 +13,10 @@ export const SECTION_ICON: Record<Section, IconName> = {
   more: 'more',
 }
 
-/** Wide web: the pill. People has its own tab; the rest lives behind the gear. */
+/** Wide web: the pill. The rest lives behind the gear. */
 export const WIDE_TABS: Section[] = ['plan', 'shopping', 'recipes', 'people']
-/** Phones (and narrow web): People moves into More. */
-export const NARROW_TABS: Section[] = ['plan', 'shopping', 'recipes', 'more']
-
-/** Whether People is a tab of its own here, or a row in More. */
-export function peopleIsATab(wide: boolean): boolean {
-  return Platform.OS === 'ios' ? Platform.isPad : wide
-}
+/** Phones (and narrow web). */
+export const NARROW_TABS: Section[] = ['plan', 'shopping', 'recipes', 'people', 'more']
 
 /** Whether the top nav's gear menu is on screen (wide web and Android); iOS uses native tabs. */
 export function hasTopGear(wide: boolean): boolean {
@@ -31,10 +26,10 @@ export function hasTopGear(wide: boolean): boolean {
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
 
 /** Which section a path belongs to, for highlighting the nav. */
-export function sectionOf(path: string, wide: boolean): Section {
+export function sectionOf(path: string): Section {
   if (under(path, '/shopping') || under(path, '/shopping-settings')) return 'shopping'
   if (under(path, '/recipes')) return 'recipes'
-  if (under(path, '/people')) return wide ? 'people' : 'more'
+  if (under(path, '/people')) return 'people'
   if (
     under(path, '/more') ||
     under(path, '/kitchen') ||

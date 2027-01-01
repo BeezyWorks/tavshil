@@ -31,6 +31,13 @@ export function buildSegments(days: WeekDay[], runs: RunSummary[]): Segment[] {
   return out
 }
 
+/** This week's days that are over, and the rest. A holy-day block stays whole until its last day is over. */
+export function splitPast(segs: Segment[], today: ISODate): { past: Segment[]; rest: Segment[] } {
+  const over = (s: Segment) =>
+    (s.kind === 'day' ? s.day.date : s.days[s.days.length - 1].date) < today
+  return { past: segs.filter(over), rest: segs.filter((s) => !over(s)) }
+}
+
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** Whether today is inside the week on screen. */

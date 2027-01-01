@@ -1,9 +1,10 @@
-import { Stack, useRouter, type Href } from 'expo-router'
+import { Stack, useIsFocused, useRouter, type Href } from 'expo-router'
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
 import React from 'react'
 import { Platform, Pressable, StyleSheet, View } from 'react-native'
 
 import { Text } from '@/components'
+import { OnShow } from '@/lib/api/hooks'
 import { TODO_HREF } from '@/lib/plan'
 import { NAV, NEXT_PREP } from '@/lib/strings'
 import { colors, fonts, fontSize, space } from '@/theme/tokens'
@@ -12,9 +13,8 @@ import { AppGate } from './AppGate'
 import { badgeText, useNavCounts, type NextPrep } from './counts'
 
 /**
- * iOS: system tabs. iPhone gets Plan, Shopping, Recipes, More (People lives in More);
- * iPad adds People as its own tab, with the tab bar at the top as the system draws it there
- * (no sidebar: the bar stays put rather than folding out to the side).
+ * iOS: system tabs. On iPad the tab bar is at the top, as the system draws it there (no sidebar: the bar stays put
+ * rather than folding out to the side).
  * Each tab is a route group with its own stack (see the `(plan,shopping,...)/_layout` files).
  */
 export function NativeAppLayout() {
@@ -72,12 +72,10 @@ function Tabs() {
         <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} />
         <NativeTabs.Trigger.Label>{NAV.recipes.label}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      {pad ? (
-        <NativeTabs.Trigger name="(people)">
-          <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} />
-          <NativeTabs.Trigger.Label>{NAV.people.label}</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
-      ) : null}
+      <NativeTabs.Trigger name="(people)">
+        <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} />
+        <NativeTabs.Trigger.Label>{NAV.people.label}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(more)">
         <NativeTabs.Trigger.Icon sf="ellipsis" />
         <NativeTabs.Trigger.Label>{NAV.more.label}</NativeTabs.Trigger.Label>
@@ -88,22 +86,24 @@ function Tabs() {
 
 /**
  * Each tab's root screen, kept under whatever a link opens in that tab, so a deep link still has
- * a way back. People is only a tab on iPad; on iPhone its screens open inside More.
+ * a way back.
  */
 export const tabAnchors = {
   plan: { anchor: 'index' },
   shopping: { anchor: 'shopping' },
   recipes: { anchor: 'recipes/index' },
-  ...(Platform.OS === 'ios' && Platform.isPad ? { people: { anchor: 'people/index' } } : {}),
+  people: { anchor: 'people/index' },
   more: { anchor: 'more' },
 }
 
 /** A tab's own stack, so detail screens push inside the tab and swipe back. */
 export function NativeTabLayout() {
   return (
-    <Stack
-      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}
-    />
+    <OnShow.Provider value={useIsFocused()}>
+      <Stack
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.ground } }}
+      />
+    </OnShow.Provider>
   )
 }
 

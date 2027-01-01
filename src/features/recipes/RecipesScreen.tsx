@@ -1,9 +1,8 @@
 import type { NutritionGoal } from '@tavshil/core/src/nutrition'
 import React, { useEffect, useState } from 'react'
-import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { Keyboard, Platform, ScrollView, StyleSheet, View } from 'react-native'
 
 import {
-  Badge,
   Button,
   Card,
   Collapsible,
@@ -17,6 +16,7 @@ import {
   Segmented,
   Text,
   TextField,
+  useLayout,
 } from '@/components'
 import { api } from '@/lib/api/client'
 import {
@@ -37,10 +37,12 @@ import {
   type Kind,
   type RecipeFilters,
   type RecipeSort,
+  type RecipeSummary,
 } from '@/lib/api/types'
-import { diffDays, shortDate } from '@/lib/dates'
+import { diffDays } from '@/lib/dates'
 import { COURSE_LABEL, KIND_LABEL } from '@/lib/strings'
 import { formatMinutes } from '@/lib/units'
+import { useDebounced } from '@/lib/useDebounced'
 import { colors, space } from '@/theme/tokens'
 
 const SORTS: { value: RecipeSort; label: string }[] = [
@@ -90,7 +92,9 @@ export function RecipesScreen() {
   const [savedName, setSavedName] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
-  const recipes = useRecipes(query, filters)
+  // Each pause in typing is one search, not each letter.
+  const recipes = useRecipes(useDebounced(query, 200), filters)
+  const { wide } = useLayout()
   const collections = useCollections()
   const household = useHousehold()
   const contacts = useContacts()
@@ -125,12 +129,23 @@ export function RecipesScreen() {
   ]
   const safeFor = filters.safeFor ?? []
   const activeCount = Object.keys(strip(filters)).length
+  const sorted = !!filters.sort && filters.sort !== 'relevance'
+  const inUse = activeCount + (sorted ? 1 : 0)
+  const byNutrition =
+    !!filters.nutrition?.length || filters.sort === 'protein' || filters.sort === 'fiber'
 
   return (
     <Screen
       title="Recipes"
-      subtitle="Your household library. Search in any spelling: Shabbos or Shabbat, it finds both."
-      actions={<Button label="Import a recipe" href="/recipes/import" variant="soft" />}
+      actions={
+        <Button
+          label="Import a recipe"
+          icon="plus"
+          iconOnly={!wide}
+          href="/recipes/import"
+          variant="soft"
+        />
+      }
       headHidden={searching}
     >
       <SearchField
@@ -144,66 +159,48 @@ export function RecipesScreen() {
       <View style={styles.foldOuter}>
         <Collapsible open={!searching} duration={320}>
           <View style={styles.foldInner}>
-            <View style={styles.sortRow}>
-              <Text variant="small">Sort by</Text>
-              <Segmented
-                options={SORTS}
-                value={filters.sort ?? 'relevance'}
-                onChange={(v) => set({ sort: v })}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.pillRow}
+            >
+              <Pill
+                label={`Sort and filter${inUse ? ` · ${inUse}` : ''} ${showFilters ? '▴' : '▾'}`}
+                onPress={() => setShowFilters(!showFilters)}
               />
-            </View>
-
-            <Card padded={false}>
-              <View style={styles.filterHeader}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: showFilters }}
-                  onPress={() => setShowFilters(!showFilters)}
-                  style={styles.filterToggle}
-                >
-                  <Text variant="label">Filters</Text>
-                  <View style={{ flex: 1 }} />
-                  <Text variant="small">{showFilters ? '▴' : '▾'}</Text>
-                </Pressable>
-                {activeCount && !showFilters ? (
-                  <Pressable accessibilityRole="button" onPress={clearAll} hitSlop={8}>
-                    <Text variant="small" color={colors.accent}>
-                      Clear
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              {(collections.data ?? []).length ? (
-                <View style={styles.savedRow}>
-                  <Text variant="label">Saved</Text>
-                  <View style={styles.wrapRow}>
-                    {(collections.data ?? []).map((c) => (
-                      <Pill
-                        key={c.id}
-                        label={c.name}
-                        selected={
-                          selectedId === c.id || (activeCount > 0 && same(filters, c.filters))
-                        }
-                        onPress={() => {
-                          if (
-                            selectedId === c.id ||
-                            (activeCount > 0 && same(filters, c.filters))
-                          ) {
-                            clearAll()
-                          } else {
-                            setFilters({ ...c.filters, sort: filters.sort })
-                            setSelectedId(c.id)
-                            setEditName(c.name)
-                          }
-                        }}
-                      />
-                    ))}
-                  </View>
-                </View>
+              {(collections.data ?? []).map((c) => {
+                const on = selectedId === c.id || (activeCount > 0 && same(filters, c.filters))
+                return (
+                  <Pill
+                    key={c.id}
+                    label={c.name}
+                    selected={on}
+                    onPress={() => {
+                      if (on) return clearAll()
+                      setFilters({ ...c.filters, sort: filters.sort })
+                      setSelectedId(c.id)
+                      setEditName(c.name)
+                    }}
+                  />
+                )
+              })}
+              {activeCount && !showFilters ? (
+                <Button label="Clear" variant="ghost" small onPress={clearAll} />
               ) : null}
+            </ScrollView>
+            {/* Cancels the gap above it while it is shut. */}
+            <View style={!showFilters && styles.shut}>
               <Collapsible open={showFilters}>
-                <>
+                <Card padded={false}>
                   <View style={styles.filterBody}>
+                    <FilterGroup label="Sort by">
+                      <Segmented
+                        options={SORTS}
+                        value={filters.sort ?? 'relevance'}
+                        onChange={(v) => set({ sort: v })}
+                      />
+                    </FilterGroup>
                     <FilterGroup label="Course">
                       <Single
                         value={filters.course}
@@ -378,9 +375,9 @@ export function RecipesScreen() {
                       </View>
                     ) : null}
                   </View>
-                </>
+                </Card>
               </Collapsible>
-            </Card>
+            </View>
           </View>
         </Collapsible>
       </View>
@@ -400,53 +397,10 @@ export function RecipesScreen() {
             <ListRow
               key={r.id}
               title={r.title}
-              subtitle={[
-                COURSE_LABEL[r.course],
-                r.form,
-                `${r.versionCount} variation${r.versionCount === 1 ? '' : 's'}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              subtitle={facts(r, { today, nutrition: byNutrition })}
               href={`/recipes/${r.id}`}
               last={i === recipes.data.length - 1}
             >
-              <View style={styles.badges}>
-                {r.kinds.map((k) => (
-                  <Badge key={k} label={KIND_LABEL[k]} />
-                ))}
-                <Badge label={formatMinutes(r.totalMin)} tone="muted" />
-                <Badge label={r.difficulty} tone="muted" />
-                <Badge label={r.cost} tone="muted" />
-                {r.nutrition?.proteinG !== undefined || r.nutrition?.fiberG !== undefined ? (
-                  <Badge
-                    label={[
-                      r.nutrition.proteinG !== undefined
-                        ? `${Math.round(r.nutrition.proteinG)} g protein`
-                        : '',
-                      r.nutrition.fiberG !== undefined
-                        ? `${Math.round(r.nutrition.fiberG)} g fiber`
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                    tone="info"
-                  />
-                ) : null}
-                {r.pesachFriendly ? (
-                  <Badge
-                    label={r.pesachKitniyot ? 'Pesach, with kitniyot' : 'Pesach-friendly'}
-                    tone="info"
-                  />
-                ) : null}
-                <Badge
-                  label={
-                    r.lastServed
-                      ? `Served ${shortDate(r.lastServed)}${today ? ` (${Math.round(diffDays(r.lastServed, today) / 7)} wk ago)` : ''}`
-                      : 'Never served'
-                  }
-                  tone="muted"
-                />
-              </View>
               {r.unsafeFor.map((u) => (
                 <Text key={u.personId} variant="small" color={colors.warn}>
                   {u.personName}: {u.reason}
@@ -459,6 +413,28 @@ export function RecipesScreen() {
       {safeFor.length ? <Disclaimer /> : null}
     </Screen>
   )
+}
+
+/** One line under a recipe's name: what it is, how long it takes, and when it was last served. */
+function facts(r: RecipeSummary, { today, nutrition }: { today?: string; nutrition: boolean }) {
+  const weeks = r.lastServed && today ? Math.round(diffDays(r.lastServed, today) / 7) : null
+  return [
+    COURSE_LABEL[r.course],
+    r.kinds.map((k) => KIND_LABEL[k]).join(' or '),
+    formatMinutes(r.totalMin),
+    r.difficulty === 'average' ? '' : r.difficulty,
+    nutrition && r.nutrition?.proteinG !== undefined
+      ? `${Math.round(r.nutrition.proteinG)} g protein`
+      : '',
+    nutrition && r.nutrition?.fiberG !== undefined
+      ? `${Math.round(r.nutrition.fiberG)} g fiber`
+      : '',
+    r.pesachFriendly ? (r.pesachKitniyot ? 'Pesach, with kitniyot' : 'Pesach') : '',
+    r.versionCount > 1 ? `${r.versionCount} variations` : '',
+    weeks === null ? '' : weeks < 1 ? 'served this week' : `served ${weeks} wk ago`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** A new household has no recipes: point at the two ways to get some. */
@@ -510,37 +486,13 @@ function FilterGroup({ label, children }: { label: string; children: React.React
 
 const styles = StyleSheet.create({
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'flex-end' },
-  filterHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingRight: space.lg,
-  },
-  filterToggle: {
-    flex: 1,
-    minHeight: 48,
-    paddingLeft: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
+  pillRow: { gap: space.sm, alignItems: 'center' },
   filterBody: {
     padding: space.lg,
-    paddingTop: space.sm,
     gap: space.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
   },
-  sortRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center' },
   saveRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center' },
-  savedRow: {
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
   foldOuter: { marginBottom: -space.xl },
   foldInner: { gap: space.xl, paddingBottom: space.xl },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  shut: { marginTop: -space.xl },
 })

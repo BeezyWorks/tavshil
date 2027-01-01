@@ -1,12 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import React, { useRef, useState } from 'react'
-import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import {
   Badge,
   Button,
   Card,
-  KindLabel,
   Loading,
   PartHeading,
   Pill,
@@ -29,8 +28,8 @@ import { SharePanel, SharingSwitch } from './SharePanel'
 import type { Fit, RecipeVersion, SkipImpact } from '@/lib/api/types'
 import { useMeasure, useUnits } from '@/lib/prefs'
 import { groupBySection, headingFor } from '@/lib/sections'
-import { COURSE_LABEL } from '@/lib/strings'
-import { formatAmount, stepText, portionLabel } from '@/lib/units'
+import { COURSE_LABEL, KIND_LABEL } from '@/lib/strings'
+import { formatAmount, formatMinutes, stepText, portionLabel } from '@/lib/units'
 import { colors, space, type Tone } from '@/theme/tokens'
 
 const isVideo = (u: string) =>
@@ -108,6 +107,7 @@ export function RecipeScreen() {
   const router = useRouter()
   const deleteVersion = useDeleteVersion()
   const dirty = useRef(false)
+  const scroll = useRef<ScrollView>(null)
   /** The Edit pen toggles the editor; closing it with unsaved changes asks first. */
   const toggleEdit = () => {
     if (editing !== 'edit') {
@@ -163,9 +163,7 @@ export function RecipeScreen() {
       back={meal ? undefined : { label: 'Recipes', href: '/recipes' }}
       eyebrow={[COURSE_LABEL[recipe.course], recipe.form].filter(Boolean).join(' · ')}
       title={recipe.title}
-      subtitle={
-        recipe.aliases.length ? `Also searched as: ${recipe.aliases.join(', ')}` : undefined
-      }
+      scrollRef={scroll}
       actions={
         <View style={styles.wrapRow}>
           <Button label="Edit" icon="edit" iconOnly variant="secondary" onPress={toggleEdit} />
@@ -203,34 +201,16 @@ export function RecipeScreen() {
           }}
         />
       ) : null}
-      <View style={{ gap: space.xs }}>
-        {recipe.versions.length > 1 ? <Text variant="label">Variation</Text> : null}
-        <View style={styles.wrapRow}>
-          {recipe.versions.length > 1 ? (
-            <Segmented
-              options={recipe.versions.map((x) => ({ value: x.id, label: x.label }))}
-              value={v.id}
-              onChange={setVersionId}
-            />
-          ) : null}
-          <Button
-            label="New variation"
-            icon="plus"
-            variant="ghost"
-            small
-            onPress={() => setEditing('variation')}
+      {recipe.versions.length > 1 ? (
+        <View style={{ gap: space.xs }}>
+          <Text variant="label">Variation</Text>
+          <Segmented
+            options={recipe.versions.map((x) => ({ value: x.id, label: x.label }))}
+            value={v.id}
+            onChange={setVersionId}
           />
-          {recipe.versions.length > 1 ? (
-            <Button
-              label="Delete this variation"
-              icon="trash"
-              variant="ghost"
-              small
-              onPress={() => removeVariation(v.id, v.label, false)}
-            />
-          ) : null}
         </View>
-      </View>
+      ) : null}
       <VersionView
         v={v}
         scale={scale}
@@ -276,10 +256,55 @@ export function RecipeScreen() {
             />
           ) : null
         }
+        about={
+          <>
+            <View style={styles.wrapRow}>
+              <Button
+                label="New variation"
+                icon="plus"
+                variant="secondary"
+                small
+                onPress={() => {
+                  setEditing('variation')
+                  // The editor opens at the top of the page.
+                  scroll.current?.scrollTo({ y: 0, animated: true })
+                }}
+              />
+              {recipe.versions.length > 1 ? (
+                <Button
+                  label="Delete this variation"
+                  icon="trash"
+                  variant="ghost"
+                  small
+                  onPress={() => removeVariation(v.id, v.label, false)}
+                />
+              ) : null}
+            </View>
+            {recipe.aliases.length ? (
+              <Text variant="small">Also searched as: {recipe.aliases.join(', ')}</Text>
+            ) : null}
+          </>
+        }
       />
     </Screen>
   )
 }
+
+/** `Parve · serves 8 · 20 min hands-on, 1 h 30 min in all · easy`. */
+const factsLine = (v: RecipeVersion, scale: number) =>
+  [
+    KIND_LABEL[v.kind],
+    v.servings ? `serves ${Math.round(v.servings * scale)}` : '',
+    [
+      v.activeMin ? `${formatMinutes(v.activeMin)} hands-on` : '',
+      v.totalMin ? `${formatMinutes(v.totalMin)} in all` : '',
+    ]
+      .filter(Boolean)
+      .join(', '),
+    v.difficulty,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 function VersionView({
   v,
@@ -293,6 +318,7 @@ function VersionView({
   ingredientsPanel,
   stepsPanel,
   linkPanel,
+  about,
 }: {
   v: RecipeVersion
   scale: number
@@ -305,34 +331,79 @@ function VersionView({
   ingredientsPanel: React.ReactNode
   stepsPanel: React.ReactNode
   linkPanel: React.ReactNode
+  /** Things to do with the variation, and the recipe's other names. */
+  about: React.ReactNode
 }) {
   const { wide } = useLayout()
   const [addingEquipment, setAddingEquipment] = useState(false)
   const [measure, setMeasure] = useMeasure()
+  const [showUnits, setShowUnits] = useState(false)
+  const side = (
+    <View style={[styles.col, wide && { flex: 2 }]}>
+      <Card>
+        <SectionHeader
+          title="Equipment"
+          right={
+            addingEquipment ? null : (
+              <Button
+                label="Add"
+                icon="plus"
+                variant="ghost"
+                small
+                onPress={() => setAddingEquipment(true)}
+              />
+            )
+          }
+        />
+        {v.equipment.length === 0 && !addingEquipment ? (
+          <Text color={colors.muted}>Nothing special.</Text>
+        ) : null}
+        {v.equipment.map((e) => (
+          <View key={e.name} style={styles.wrapRow}>
+            <Text>{e.name}</Text>
+            <Badge label={e.designation} tone="muted" />
+          </View>
+        ))}
+        {addingEquipment ? (
+          <AddEquipment key={v.id} v={v} onClose={() => setAddingEquipment(false)} />
+        ) : null}
+      </Card>
+      <Card>
+        <SectionHeader title="Who has had this variation" />
+        {v.reactions.length === 0 ? (
+          <Text color={colors.muted}>No reactions recorded yet.</Text>
+        ) : null}
+        {v.reactions.map((r) => (
+          <View key={r.personId + r.date} style={{ gap: 2 }}>
+            <View style={styles.wrapRow}>
+              <Text variant="bodyStrong">{r.personName}</Text>
+              <Badge
+                label={r.kind === 'like' ? 'Liked it' : 'Didn’t like it'}
+                tone={r.kind === 'like' ? 'accent' : 'warn'}
+              />
+            </View>
+            {r.note ? <Text variant="small">{r.note}</Text> : null}
+            <Text variant="small">
+              Recorded by {r.recordedBy}, {r.date}
+            </Text>
+          </View>
+        ))}
+        <VersionReactions version={v} />
+        <Text variant="small">Reactions are private to your household.</Text>
+      </Card>
+    </View>
+  )
   return (
     <View style={styles.col}>
-      <Text color={colors.muted}>{v.description}</Text>
-      <View style={styles.wrapRow}>
-        <KindLabel kind={v.kind} />
-        {v.pesachFriendly ? (
-          <Badge
-            label={v.pesachKitniyot ? 'Pesach, with kitniyot' : 'Pesach-friendly'}
-            tone="info"
-          />
-        ) : null}
-        {v.easyToDeliver ? <Badge label="Easy to deliver" tone="muted" /> : null}
-        {v.flags.map((f) => (
-          <Badge key={f} label={f} tone="warn" />
-        ))}
-        {v.parentId ? <Badge label="A variation" tone="muted" /> : null}
-        {v.tags.map((t) => (
-          <Badge key={`tag:${t}`} label={`#${t}`} tone="muted" />
-        ))}
-        <AddTag v={v} />
-      </View>
-
-      <EditableTiles v={v} scale={scale} />
-
+      {v.description ? <Text color={colors.muted}>{v.description}</Text> : null}
+      <Text>{factsLine(v, scale)}</Text>
+      {v.flags.length ? (
+        <View style={styles.wrapRow}>
+          {v.flags.map((f) => (
+            <Badge key={f} label={f} tone="warn" />
+          ))}
+        </View>
+      ) : null}
       {v.prePrep.length ? (
         <Card tone="info">
           <Text variant="label" color={colors.info}>
@@ -345,24 +416,6 @@ function VersionView({
           ))}
         </Card>
       ) : null}
-
-      <View style={styles.wrapRow}>
-        {v.occasionFit.map((f) => (
-          <Badge key={f.dimension} label={`${f.dimension}: ${f.fit}`} tone={FIT_TONE[f.fit]} />
-        ))}
-        {(v.sources ?? []).map((s) => (
-          <Pressable
-            key={s.url}
-            accessibilityRole="link"
-            onPress={() => Linking.openURL(s.url)}
-            style={styles.link}
-          >
-            <Text variant="small" color={colors.info}>
-              {isVideo(s.url) ? 'Video' : 'Source'}: {s.label} {'↗'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
 
       <View style={[styles.cols, wide && styles.colsWide]}>
         <Card style={wide ? { flex: 3 } : undefined}>
@@ -392,24 +445,34 @@ function VersionView({
                   value={String(scale)}
                   onChange={(v) => setScale(Number(v))}
                 />
-                <Segmented
-                  options={[
-                    { value: 'metric', label: 'Metric' },
-                    { value: 'us', label: 'US' },
-                  ]}
-                  value={units}
-                  onChange={setUnits}
-                />
-                <Segmented
-                  options={[
-                    { value: 'auto', label: 'Auto' },
-                    { value: 'weight', label: 'Weight' },
-                    { value: 'volume', label: 'Volume' },
-                  ]}
-                  value={measure}
-                  onChange={setMeasure}
+                <Button
+                  label="Units"
+                  variant="ghost"
+                  small
+                  onPress={() => setShowUnits(!showUnits)}
                 />
               </View>
+              {showUnits ? (
+                <View style={styles.wrapRow}>
+                  <Segmented
+                    options={[
+                      { value: 'metric', label: 'Metric' },
+                      { value: 'us', label: 'US' },
+                    ]}
+                    value={units}
+                    onChange={setUnits}
+                  />
+                  <Segmented
+                    options={[
+                      { value: 'auto', label: 'Auto' },
+                      { value: 'weight', label: 'Weight' },
+                      { value: 'volume', label: 'Volume' },
+                    ]}
+                    value={measure}
+                    onChange={setMeasure}
+                  />
+                </View>
+              ) : null}
               <View style={styles.tableHead}>
                 <Text variant="label" style={styles.cName}>
                   Ingredient
@@ -464,59 +527,7 @@ function VersionView({
           )}
         </Card>
 
-        <View style={[styles.col, wide && { flex: 2 }]}>
-          <Card>
-            <SectionHeader
-              title="Equipment"
-              right={
-                addingEquipment ? null : (
-                  <Button
-                    label="Add"
-                    icon="plus"
-                    variant="ghost"
-                    small
-                    onPress={() => setAddingEquipment(true)}
-                  />
-                )
-              }
-            />
-            {v.equipment.length === 0 && !addingEquipment ? (
-              <Text color={colors.muted}>Nothing special.</Text>
-            ) : null}
-            {v.equipment.map((e) => (
-              <View key={e.name} style={styles.wrapRow}>
-                <Text>{e.name}</Text>
-                <Badge label={e.designation} tone="muted" />
-              </View>
-            ))}
-            {addingEquipment ? (
-              <AddEquipment key={v.id} v={v} onClose={() => setAddingEquipment(false)} />
-            ) : null}
-          </Card>
-          <Card>
-            <SectionHeader title="Who has had this variation" />
-            {v.reactions.length === 0 ? (
-              <Text color={colors.muted}>No reactions recorded yet.</Text>
-            ) : null}
-            {v.reactions.map((r) => (
-              <View key={r.personId + r.date} style={{ gap: 2 }}>
-                <View style={styles.wrapRow}>
-                  <Text variant="bodyStrong">{r.personName}</Text>
-                  <Badge
-                    label={r.kind === 'like' ? 'Liked it' : 'Didn’t like it'}
-                    tone={r.kind === 'like' ? 'accent' : 'warn'}
-                  />
-                </View>
-                {r.note ? <Text variant="small">{r.note}</Text> : null}
-                <Text variant="small">
-                  Recorded by {r.recordedBy}, {r.date}
-                </Text>
-              </View>
-            ))}
-            <VersionReactions version={v} />
-            <Text variant="small">Reactions are private to your household.</Text>
-          </Card>
-        </View>
+        {wide ? side : null}
       </View>
 
       <Card>
@@ -573,6 +584,46 @@ function VersionView({
               </View>
             ))}
       </Card>
+
+      {wide ? null : side}
+
+      <SectionHeader title="About this recipe" />
+      <EditableTiles v={v} scale={scale} />
+
+      <View style={styles.wrapRow}>
+        {v.pesachFriendly ? (
+          <Badge
+            label={v.pesachKitniyot ? 'Pesach, with kitniyot' : 'Pesach-friendly'}
+            tone="info"
+          />
+        ) : null}
+        {v.easyToDeliver ? <Badge label="Easy to deliver" tone="muted" /> : null}
+        {v.parentId ? <Badge label="A variation" tone="muted" /> : null}
+        {v.tags.map((t) => (
+          <Badge key={`tag:${t}`} label={`#${t}`} tone="muted" />
+        ))}
+        <AddTag v={v} />
+      </View>
+
+      <View style={styles.wrapRow}>
+        {v.occasionFit.map((f) => (
+          <Badge key={f.dimension} label={`${f.dimension}: ${f.fit}`} tone={FIT_TONE[f.fit]} />
+        ))}
+        {(v.sources ?? []).map((s) => (
+          <Pressable
+            key={s.url}
+            accessibilityRole="link"
+            onPress={() => Linking.openURL(s.url)}
+            style={styles.link}
+          >
+            <Text variant="small" color={colors.info}>
+              {isVideo(s.url) ? 'Video' : 'Source'}: {s.label} {'↗'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {about}
 
       {v.nutrition ? <NutritionCard n={v.nutrition} servings={v.servings} /> : null}
 

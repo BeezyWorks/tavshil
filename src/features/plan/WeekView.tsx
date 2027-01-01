@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import Animated, { LinearTransition } from 'react-native-reanimated'
 import { Pressable, StyleSheet, View } from 'react-native'
 
@@ -7,7 +7,7 @@ import { usePrep, useWeek } from '@/lib/api/hooks'
 import type { ISODate, MealCard, PlanView, PrepDay, RunSummary, WeekDay } from '@/lib/api/types'
 import { addDays, clockMinutes, dayNum, toDate, weekdayName } from '@/lib/dates'
 import { PLAN } from '@/lib/strings'
-import { colors, fonts, radius, space } from '@/theme/tokens'
+import { colors, fonts, radius, size, space } from '@/theme/tokens'
 
 import {
   buildSegments,
@@ -17,6 +17,7 @@ import {
   isThisWeek,
   prepNote,
   runMealLabels,
+  splitPast,
   type Segment,
 } from './model'
 import {
@@ -103,14 +104,12 @@ function WeekPage({
 
 // ---- Phone ----
 
-function PhoneWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
-  const segs = useMemo(() => buildSegments(view.days, view.runs), [view])
-  const labels = useMemo(() => runMealLabels(view.runs), [view.runs])
-  const dragging = useDragging()
-  // Consecutive plain days share one white group.
-  const blocks: (
-    { kind: 'days'; days: WeekDay[] } | { kind: 'run'; seg: Extract<Segment, { kind: 'run' }> }
-  )[] = []
+type Block =
+  { kind: 'days'; days: WeekDay[] } | { kind: 'run'; seg: Extract<Segment, { kind: 'run' }> }
+
+/** Consecutive plain days share one white group. */
+function toBlocks(segs: Segment[]): Block[] {
+  const blocks: Block[] = []
   for (const s of segs) {
     if (s.kind === 'run') blocks.push({ kind: 'run', seg: s })
     else {
@@ -119,26 +118,43 @@ function PhoneWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
       else blocks.push({ kind: 'days', days: [s.day] })
     }
   }
+  return blocks
+}
+
+function PhoneWeek({ view, prep }: { view: PlanView; prep: PrepDay[] }) {
+  const labels = useMemo(() => runMealLabels(view.runs), [view.runs])
+  const dragging = useDragging()
+  // This week starts at today; the days that are over fold into one row above it.
+  const { past, rest } = useMemo(() => {
+    const segs = buildSegments(view.days, view.runs)
+    return isThisWeek(view) ? splitPast(segs, view.today) : { past: [], rest: segs }
+  }, [view])
+  const [showPast, setShowPast] = useState(false)
+  const draw = (b: Block, i: number) =>
+    b.kind === 'days' ? (
+      <DayGroup key={b.days[0].date} days={b.days} dragging={dragging}>
+        {b.days.map((d, j) => (
+          <PhoneDay key={d.date} day={d} first={j === 0} prep={prep} labels={labels} view={view} />
+        ))}
+      </DayGroup>
+    ) : (
+      <RunSection key={b.seg.run.key + i} seg={b.seg} view={view} />
+    )
   return (
     <View style={styles.phone}>
-      {blocks.map((b, i) =>
-        b.kind === 'days' ? (
-          <DayGroup key={i} days={b.days} dragging={dragging}>
-            {b.days.map((d, j) => (
-              <PhoneDay
-                key={d.date}
-                day={d}
-                first={j === 0}
-                prep={prep}
-                labels={labels}
-                view={view}
-              />
-            ))}
-          </DayGroup>
-        ) : (
-          <RunSection key={b.seg.run.key + i} seg={b.seg} view={view} />
-        ),
-      )}
+      {past.length ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showPast }}
+          onPress={() => setShowPast(!showPast)}
+          style={styles.earlier}
+        >
+          <Text variant="small">{PLAN.earlier}</Text>
+          <Text variant="small">{showPast ? '▴' : '▾'}</Text>
+        </Pressable>
+      ) : null}
+      {showPast ? toBlocks(past).map(draw) : null}
+      {toBlocks(rest).map(draw)}
     </View>
   )
 }
@@ -195,6 +211,8 @@ function PhoneDay({
       ? tasks.map((t) => t.time).sort((a, b) => (clockMinutes(a) ?? 0) - (clockMinutes(b) ?? 0))[0]
       : ''
   const today = day.date === view.today
+  // Past meals are read-only, so there is nothing to add.
+  const over = day.date < view.today
   const { ref, overlay } = useDropZone(day.date, canTake(day), dinnerOf(day))
   const lifted = useLifted(day.date)
   return (
@@ -218,7 +236,7 @@ function PhoneDay({
           {day.meals.map((m) => (
             <PhoneMeal key={m.id ?? m.name} meal={m} />
           ))}
-          {hasDinner || day.eve ? null : (
+          {hasDinner || day.eve || over ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Add dinner on ${weekdayName(day.date)}`}
@@ -241,7 +259,8 @@ function PhoneDay({
             <Text style={styles.note}>{from ? `${note} from ${clockShort(from)}` : note}</Text>
           ) : null}
         </View>
-        <PlusButton date={day.date} />
+        {/* A day still without dinner has its own Add; one button a day is enough. */}
+        {(hasDinner || day.eve) && !over ? <PlusButton date={day.date} /> : null}
       </Animated.View>
     </>
   )
@@ -400,6 +419,13 @@ function Column({
 const styles = StyleSheet.create({
   pageLoading: { minHeight: 360 },
   phone: { gap: space.sm },
+  earlier: {
+    minHeight: size.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+  },
   group: { backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' },
   hair: { height: StyleSheet.hairlineWidth, backgroundColor: colors.separator, marginLeft: 66 },
   dayRow: {
