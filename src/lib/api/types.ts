@@ -254,6 +254,8 @@ export interface RecipeSummary {
   kinds: Kind[]
   versionCount: number
   defaultVersionId: Id
+  /** When it last changed (ms), to tell whether a saved copy is old. */
+  changedAt?: number
   activeMin: number
   totalMin: number
   difficulty: Difficulty

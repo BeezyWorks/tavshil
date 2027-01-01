@@ -15,6 +15,7 @@ import { colors, fonts, size, space } from '@/theme/tokens'
 
 import { Collapsible } from './Collapsible'
 import { Icon } from './Icon'
+import { PinnedTop } from './PinnedTop'
 import { Text } from './Text'
 import { useLayout } from './useLayout'
 
@@ -47,6 +48,8 @@ interface Props {
   headHidden?: boolean
   /** For a page that scrolls itself, e.g. to a section a link asked for. */
   scrollRef?: React.Ref<ScrollView>
+  /** Stays at the top with the heading while the page scrolls under it, e.g. a field always in reach. */
+  pinned?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -60,6 +63,7 @@ export function Screen({
   actions,
   headHidden,
   scrollRef,
+  pinned,
   children,
 }: Props) {
   const { wide } = useLayout()
@@ -101,7 +105,7 @@ export function Screen({
       {actions ? <View style={styles.actions}>{actions}</View> : null}
     </View>
   )
-  return (
+  const page = (
     <ScrollLock.Provider value={dragScroll}>
       <ScrollView
         ref={setRef}
@@ -113,7 +117,7 @@ export function Screen({
         scrollEnabled={!locked}
         contentContainerStyle={{
           paddingHorizontal: gutter,
-          paddingTop: (wide ? space.xxl : space.xl) + (ios ? 0 : insets.top),
+          paddingTop: pinned ? space.lg : (wide ? space.xxl : space.xl) + (ios ? 0 : insets.top),
           paddingBottom: space.huge * 1.5 + keyboard,
         }}
         keyboardShouldPersistTaps="handled"
@@ -144,13 +148,41 @@ export function Screen({
                 <View style={styles.foldInner}>{head(title)}</View>
               </Collapsible>
             </View>
-          ) : title ? (
+          ) : title && !pinned ? (
             head(title)
           ) : null}
           {children}
         </View>
       </ScrollView>
     </ScrollLock.Provider>
+  )
+  if (!pinned) return page
+  const bar = (
+    <PinnedTop>
+      <View
+        style={[
+          styles.pinned,
+          { paddingHorizontal: gutter, paddingTop: wide ? space.xl : space.md },
+        ]}
+      >
+        <View style={[styles.inner, styles.pinnedInner]}>
+          {title ? head(title) : null}
+          {pinned}
+        </View>
+      </View>
+    </PinnedTop>
+  )
+  // iOS finds the page for its tab bar by looking at first children only, so there the page comes first.
+  return ios ? (
+    <View style={styles.pagePinnedIos}>
+      {page}
+      {bar}
+    </View>
+  ) : (
+    <View style={styles.pagePinned}>
+      {bar}
+      {page}
+    </View>
   )
 }
 
@@ -211,6 +243,14 @@ function useKeyboardHeight() {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.ground },
   inner: { width: '100%', maxWidth: size.maxContent, alignSelf: 'center', gap: space.xl },
+  pagePinned: { flex: 1, backgroundColor: colors.ground },
+  pagePinnedIos: { flex: 1, flexDirection: 'column-reverse', backgroundColor: colors.ground },
+  pinned: {
+    paddingBottom: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
+  pinnedInner: { gap: space.sm },
   head: {
     flexDirection: 'row',
     alignItems: 'flex-end',

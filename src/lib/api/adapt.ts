@@ -861,6 +861,7 @@ interface ServerResult {
   tags?: string[]
   lastServed: string | null
   versionCount: number
+  changedAt?: number | null
   nutritionPerServing?: {
     calories?: number
     proteinG?: number
@@ -884,6 +885,7 @@ export function adaptResults(results: ServerResult[]): RecipeSummary[] {
       kinds: [...new Set(group.map((g) => asKind(g.kashrut)))],
       versionCount: r.versionCount,
       defaultVersionId: r.versionId,
+      changedAt: r.changedAt ?? undefined,
       activeMin: r.activeMinutes ?? 0,
       totalMin: r.totalMinutes ?? r.activeMinutes ?? 0,
       difficulty: difficultyIn(r.difficulty),

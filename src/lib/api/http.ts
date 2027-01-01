@@ -3,6 +3,8 @@ import { expireSession } from '@/features/account/store'
 import { tokenStore } from '@/features/account/tokens'
 import { API_URL } from '@/lib/config'
 
+import { CLIENT_ID } from './clientId'
+
 /** The server answered `{ error: { code, message } }` (or something went wrong reaching it). */
 export class ApiError extends Error {
   constructor(
@@ -37,7 +39,10 @@ function queryString(q?: Query): string {
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET')
-  const headers: Record<string, string> = { accept: 'application/json' }
+  const headers: Record<string, string> = {
+    accept: 'application/json',
+    'x-tavshil-client': CLIENT_ID,
+  }
   const token = tokenStore.get()
   if (token) headers.authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['content-type'] = 'application/json'

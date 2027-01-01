@@ -26,6 +26,7 @@ import {
 } from './adapt'
 import type { TavshilApi } from './client'
 import { ApiError, http } from './http'
+import { withTicks } from './useTicks'
 import type {
   ConstraintInput,
   Course,
@@ -42,7 +43,6 @@ import type {
   NewPerson,
   PlanView,
   PrepDay,
-  Reaction,
   ReminderImportResult,
   Section,
   VersionEdit,
@@ -97,6 +97,23 @@ const info = (h: ServerHouseholdInfo): HouseholdInfo => ({
   pendingInvites: h.pendingInvites ?? [],
 })
 
+/** The recipe page's data in one request: every version with its edit history and the household's reactions. */
+interface RecipeWithActivity {
+  id: string
+  title: string
+  versions: {
+    id: string
+    history: { at: number; via: string; summary: string }[]
+    reactions: {
+      personId: string
+      personName: string
+      reaction: 'like' | 'dislike'
+      note: string | null
+      at: number
+    }[]
+  }[]
+}
+
 const meal = async (id: Id): Promise<MealDetail> =>
   adaptMealDetail(await http.get<ServerMealDetail>(`/meals/${id}`))
 
@@ -144,10 +161,16 @@ function versionBody(e: VersionEdit) {
 }
 
 /** Every shopping edit answers with the whole updated list, so the screen needs no second fetch. */
-const patchShopping = async (body: object) =>
-  adaptShopping(
-    (await http.patch<{ lines: Parameters<typeof adaptShopping>[0] }>('/shopping', body)).lines,
-  )
+const patchShopping = async (body: object) => {
+  const askedAt = Date.now()
+  const r = await http.patch<{ lines: Parameters<typeof adaptShopping>[0] }>('/shopping', body)
+  return withTicks(adaptShopping(r.lines), askedAt)
+}
+
+/** For an edit the screen already shows in full: the server saves it without building the list again. */
+const patchShoppingQuietly = async (body: object): Promise<void> => {
+  await http.patch('/shopping', { ...body, reply: 'none' })
+}
 
 const getSections = async (): Promise<Section[]> =>
   (await http.get<{ sections: (Section & { position: number })[] }>('/sections')).sections.map(
@@ -416,42 +439,22 @@ export const realApi: TavshilApi = {
   getTags: async () => (await http.get<{ tags: TagCount[] }>('/tags')).tags,
 
   getRecipe: async (id) => {
-    const r = await http.get<{ id: string; title: string; versions: { id: string }[] }>(
-      `/recipes/${id}`,
-    )
-    const [histories, everyone] = await Promise.all([
-      Promise.all(
-        r.versions.map((v) =>
-          http
-            .get<{ at: number; via: string; summary: string }[]>(`/versions/${v.id}/history`)
-            .catch(() => []),
-        ),
-      ),
-      people().catch(() => null),
-    ])
-    const all = everyone
-      ? [...everyone.household.people, ...everyone.contacts.flatMap((c) => c.people)]
-      : []
-    const reactionsOf = (versionId: string): Reaction[] =>
-      all.flatMap((p) =>
-        [
-          ...p.likes.map((l) => ({ ...l, kind: 'like' as const })),
-          ...p.dislikes.map((l) => ({ ...l, kind: 'dislike' as const })),
-        ]
-          .filter((l) => l.versionId === versionId)
-          .map((l) => ({
-            personId: p.id,
-            personName: p.name,
-            kind: l.kind,
-            note: l.note ?? undefined,
-            recordedBy: 'your household',
-            date: new Date(l.at).toISOString().slice(0, 10),
-          })),
-      )
-    return adaptRecipe(r as never, (versionId) => ({
-      history: histories[r.versions.findIndex((v) => v.id === versionId)] ?? [],
-      reactions: reactionsOf(versionId),
-    }))
+    const r = await http.get<RecipeWithActivity>(`/recipes/${id}`, { activity: true })
+    const byId = new Map(r.versions.map((v) => [v.id, v]))
+    return adaptRecipe(r as never, (versionId) => {
+      const v = byId.get(versionId)
+      return {
+        history: v?.history ?? [],
+        reactions: (v?.reactions ?? []).map((x) => ({
+          personId: x.personId,
+          personName: x.personName,
+          kind: x.reaction,
+          note: x.note ?? undefined,
+          recordedBy: 'your household',
+          date: new Date(x.at).toISOString().slice(0, 10),
+        })),
+      }
+    })
   },
 
   getVersion: async (versionId) => {
@@ -659,30 +662,31 @@ export const realApi: TavshilApi = {
   },
 
   // ---- Shopping, prep, pantry ----
-  getShoppingList: async (mealIds) =>
-    adaptShopping(
-      (
-        await http.get<{ lines: Parameters<typeof adaptShopping>[0] }>('/shopping', {
-          mealIds: mealIds?.length ? mealIds : undefined,
-        })
-      ).lines,
-    ),
+  getShoppingList: async (mealIds) => {
+    const askedAt = Date.now()
+    const r = await http.get<{ lines: Parameters<typeof adaptShopping>[0] }>('/shopping', {
+      mealIds: mealIds?.length ? mealIds : undefined,
+    })
+    return withTicks(adaptShopping(r.lines), askedAt)
+  },
 
-  setShoppingChecked: (key, checked) => patchShopping({ check: [{ key, checked }] }),
-  setShoppingOrder: (order) => patchShopping({ order }),
+  setShoppingChecked: (check) => patchShoppingQuietly({ check }),
+  setShoppingOrder: (order) => patchShoppingQuietly({ order }),
   addShoppingLine: (name, sectionId) =>
     patchShopping({ addManual: [sectionId ? { text: name, section: sectionId } : name] }),
   setShoppingSection: (key, sectionId) => patchShopping({ assign: [{ key, section: sectionId }] }),
-  moveShoppingLine: (key, sectionId) => patchShopping({ move: [{ key, section: sectionId }] }),
+  moveShoppingLine: (key, sectionId) =>
+    patchShoppingQuietly({ move: [{ key, section: sectionId }] }),
   forgetSectionItem: async (name) => {
     await http.patch('/shopping', { assign: [{ name, section: null }] })
     return getSections()
   },
   importReminders: async (items) => {
+    const askedAt = Date.now()
     const r = await http.post<
       Omit<ReminderImportResult, 'lines'> & { lines: Parameters<typeof adaptShopping>[0] }
     >('/shopping/reminders', { items })
-    return { ...r, lines: adaptShopping(r.lines) }
+    return { ...r, lines: withTicks(adaptShopping(r.lines), askedAt) }
   },
   getSections: getSections,
   addSection: async (name) => {
@@ -708,11 +712,7 @@ export const realApi: TavshilApi = {
   removeShoppingLine: (key) => patchShopping({ removeKeys: [key] }),
 
   getPrepSchedule: async (): Promise<PrepDay[]> => {
-    const { today } = await http.get<HouseholdInfo>('/household')
-    const r = await http.get<{ days: Parameters<typeof adaptPrep>[0] }>('/prep', {
-      from: today,
-      to: addDays(today, 60),
-    })
+    const r = await http.get<{ days: Parameters<typeof adaptPrep>[0] }>('/prep', { days: 60 })
     return adaptPrep(r.days)
   },
 

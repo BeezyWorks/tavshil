@@ -1,7 +1,16 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, AppState, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import {
@@ -33,6 +42,7 @@ import {
   useShopping,
   useToday,
 } from '@/lib/api/hooks'
+import { tickLine } from '@/lib/api/useTicks'
 import type { Section, ShoppingLine } from '@/lib/api/types'
 import { usePicks } from '@/lib/usePicks'
 import { SHOP, SIRI } from '@/lib/strings'
@@ -91,25 +101,22 @@ export function ShoppingScreen() {
   )
   const picked = selected.length > 0
   const pick = useShopping(selected)
-  const data = useMemo(
-    () => (picked ? pick.data && followList(pick.data, all.data ?? []) : all.data),
-    [picked, pick.data, all.data],
-  )
+  /** Lines just ticked, still shown where they were for a moment. */
+  const [leaving, setLeaving] = useState<string[]>([])
+  const data = useMemo(() => {
+    const lines = picked ? pick.data && followList(pick.data, all.data ?? []) : all.data
+    return leaving.length
+      ? lines?.map((l) => (leaving.includes(l.id) ? { ...l, checked: false } : l))
+      : lines
+  }, [picked, pick.data, all.data, leaving])
   const counts = useMemo(() => sectionCounts(data ?? []), [data])
   const [name, setName] = useState('')
-  const addInput = useRevealOnFocus()
+  // What was just added, said in the empty field until the next one is typed.
+  const [added, setAdded] = useState('')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [ask, setAsk] = useState<Ask | null>(null)
   const flip = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }))
 
-  const check = useOptimisticMutation({
-    fn: (a: { id: string; checked: boolean }) => api.setShoppingChecked(a.id, a.checked),
-    key: ['shopping'],
-    apply: (old: ShoppingLine[], a) =>
-      old.map((l) => (l.id === a.id ? { ...l, checked: a.checked } : l)),
-    fromResult: (lines) => lines,
-    keys: [['shopping']],
-  })
   const order = useOptimisticMutation({
     fn: (ids: string[]) => api.setShoppingOrder(ids),
     key: ['shopping'],
@@ -117,7 +124,7 @@ export function ShoppingScreen() {
       const at = new Map(ids.map((id, i) => [id, i]))
       return [...old].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
     },
-    fromResult: (lines) => lines,
+    exact: true,
   })
   const add = useOptimisticMutation({
     fn: (a: { name: string; sectionId?: string }) => api.addShoppingLine(a.name, a.sectionId),
@@ -173,18 +180,12 @@ export function ShoppingScreen() {
       old.map((l) =>
         l.id === a.id && a.sectionId ? { ...l, sectionId: a.sectionId, sectionOnce: true } : l,
       ),
-    fromResult: (lines) => lines,
+    // Undoing a move leaves it to the server to say where the line goes back to.
+    exact: (a) => a.sectionId !== null,
   })
   const addSection = useApiMutation((n: string) => api.addSection(n), stale.sections)
-  const commitTick = (id: string, checked: boolean) => {
-    // The picked view is cached under its own key; tick it too so it answers at once.
-    qc.setQueriesData<ShoppingLine[]>({ queryKey: ['shopping'] }, (old) =>
-      old?.map((l) => (l.id === id ? { ...l, checked } : l)),
-    )
-    check.mutate({ id, checked })
-  }
-  // A line just ticked stays put, showing its checkmark, for a beat before it goes; then an undo bar.
-  const [leaving, setLeaving] = useState<string[]>([])
+  // A tick is saved the moment it is made (`useTicks.ts`). Only on screen does the line stay put, showing its
+  // checkmark, for a beat before it goes; then an undo bar.
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null)
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -196,21 +197,23 @@ export function ShoppingScreen() {
     }
   }, [])
   const tick = (id: string, checked: boolean) => {
-    const pending = timers.current.get(id)
-    if (pending) {
+    // Just added here and not saved yet: the server does not know it.
+    if (id.startsWith('pending:')) return
+    const lingering = timers.current.get(id)
+    if (lingering) {
       // Unticked before it left: it never went.
-      clearTimeout(pending)
+      clearTimeout(lingering)
       timers.current.delete(id)
       setLeaving((l) => l.filter((x) => x !== id))
-      return
+      return tickLine(qc, id, false)
     }
-    if (!checked || (data ?? []).find((l) => l.id === id)?.checked) return commitTick(id, checked)
+    tickLine(qc, id, checked)
+    if (!checked) return
     setLeaving((l) => [...l, id])
     timers.current.set(
       id,
       setTimeout(() => {
         timers.current.delete(id)
-        commitTick(id, true)
         setLeaving((l) => l.filter((x) => x !== id))
         const name = (data ?? []).find((l) => l.id === id)?.name ?? ''
         setUndo({ id, name })
@@ -264,6 +267,8 @@ export function ShoppingScreen() {
       name: name.trim(),
       sectionId: only && only !== defaultSection?.id ? only : undefined,
     })
+    setAdded(name.trim())
+    AccessibilityInfo.announceForAccessibility(SHOP.added(name.trim()))
     setName('')
   }
   const scopeMeals = useMemo(
@@ -342,6 +347,22 @@ export function ShoppingScreen() {
             />
           )
         }
+        pinned={
+          <View style={styles.add}>
+            <TextField
+              accessibilityLabel={SHOP.add}
+              value={name}
+              onChangeText={setName}
+              placeholder={added ? SHOP.added(added) : SHOP.add}
+              returnKeyType="done"
+              // The keyboard stays for the next one.
+              submitBehavior="submit"
+              onSubmitEditing={submit}
+              onBlur={() => setAdded('')}
+            />
+            <Button label={SHOP.addButton} disabled={!name.trim()} onPress={submit} />
+          </View>
+        }
       >
         {all.isLoading || !all.data ? (
           <Loading />
@@ -363,6 +384,9 @@ export function ShoppingScreen() {
                   onPress={() => router.push('/shopping-settings?focus=siri' as Href)}
                 />
               ) : null}
+              {bySection ? null : (
+                <AddChip label={SHOP.sectionNew} onAdd={(n) => addSection.mutate(n)} />
+              )}
             </MealScope>
 
             {bySection ? (
@@ -382,11 +406,7 @@ export function ShoppingScreen() {
                 ))}
                 <AddChip onAdd={(n) => addSection.mutate(n)} />
               </View>
-            ) : (
-              <View style={styles.chips}>
-                <AddChip label={SHOP.sectionNew} onAdd={(n) => addSection.mutate(n)} />
-              </View>
-            )}
+            ) : null}
 
             {picked && pick.isLoading ? <Loading /> : null}
             {!picked && all.data.length === 0 ? <Empty>{SHOP.empty}</Empty> : null}
@@ -438,26 +458,6 @@ export function ShoppingScreen() {
                 {fold('cart', `${SHOP.cart} (${view.cart.length})`, view.cart)}
               </>
             )}
-
-            <View style={styles.add}>
-              <View style={styles.addField}>
-                <TextField
-                  label={SHOP.add}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="e.g. Tin foil"
-                  onSubmitEditing={submit}
-                  inputRef={addInput.ref}
-                  onFocus={addInput.onFocus}
-                />
-              </View>
-              <Button
-                label="+ Add"
-                disabled={!name.trim()}
-                onPress={submit}
-                style={styles.addBtn}
-              />
-            </View>
           </View>
         )}
       </Screen>
@@ -467,7 +467,7 @@ export function ShoppingScreen() {
           action={SHOP.undo}
           onUndo={() => {
             clearTimeout(undoTimer.current)
-            commitTick(undo.id, false)
+            tickLine(qc, undo.id, false)
             setUndo(null)
           }}
         />
@@ -1117,7 +1117,5 @@ const styles = StyleSheet.create({
   askText: { flexShrink: 1, fontFamily: fonts.bodySemiBold, color: colors.ink },
   askButtons: { flexDirection: 'row', gap: space.xs, marginLeft: 'auto' },
   handle: { paddingHorizontal: space.sm, paddingVertical: space.sm, ...handleWeb },
-  add: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-end', flexWrap: 'wrap' },
-  addField: { flex: 1, minWidth: 200 },
-  addBtn: { alignSelf: 'flex-end' },
+  add: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
 })

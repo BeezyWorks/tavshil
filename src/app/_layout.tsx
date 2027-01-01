@@ -17,12 +17,15 @@ import { refreshAccount, useAccount } from '@/features/account/store'
 import { configureNotifications, useTimerTapRouting } from '@/features/cook/notifications'
 import { AlarmBanner } from '@/features/cook/AlarmBanner'
 import { timerActions, useTimerAlarm } from '@/features/cook/timers'
+import { api } from '@/lib/api/client'
+import { useLive } from '@/lib/api/live'
 import {
   createQueryClient,
   persistOptions,
   useOfflineWarmup,
   useRefetchOnForeground,
 } from '@/lib/api/offline'
+import { useTicks } from '@/lib/api/useTicks'
 import { colors } from '@/theme/tokens'
 
 configureNotifications()
@@ -59,7 +62,10 @@ export default function RootLayout() {
   })
   const [client] = useState(createQueryClient)
   const { user, status } = useAccount()
-  useOfflineWarmup(client, status === 'signedIn')
+  const signedIn = status === 'signedIn'
+  useOfflineWarmup(client, signedIn)
+  useTicks(client, signedIn ? (user?.id ?? null) : null, api.setShoppingChecked)
+  useLive(client, signedIn)
   useRefetchOnForeground()
 
   useEffect(() => {

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View, type ViewStyle } fr
 
 import { useMealRecipes, useRecipes } from '@/lib/api/hooks'
 import type { Id, MealRecipeHit } from '@/lib/api/types'
+import { useDebounced } from '@/lib/useDebounced'
 import { colors, fontSize, fonts, radius, size, space } from '@/theme/tokens'
 
 import { Disclaimer } from './Parts'
@@ -181,15 +182,6 @@ export function RecipePicker({
       )}
     </View>
   )
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return v
 }
 
 const styles = StyleSheet.create({

@@ -1,11 +1,13 @@
 import {
   keepPreviousData,
   useMutation,
-  useQuery,
+  useQuery as useAnyQuery,
   useQueryClient,
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
+
+import { createContext, useContext } from 'react'
 
 import { api } from './client'
 import type {
@@ -26,6 +28,15 @@ import type {
   RecipeFilters,
   VersionEdit,
 } from './types'
+
+/**
+ * Whether the screen around a query is on show. iOS keeps every tab it has opened alive, and each would refetch on
+ * every change; a hidden one waits, and catches up when it is opened. True everywhere else.
+ */
+export const OnShow = createContext(true)
+
+const useQuery = ((options: Parameters<typeof useAnyQuery>[0]) =>
+  useAnyQuery({ ...options, subscribed: useContext(OnShow) })) as typeof useAnyQuery
 
 export const useUpcoming = () =>
   useQuery({ queryKey: ['upcoming'], queryFn: () => api.getUpcoming() })
@@ -263,10 +274,12 @@ export function useOptimisticMutation<A, R, T>(opts: {
   key: QueryKey
   apply: (old: T, arg: A) => T
   fromResult?: (r: R) => T
+  /** `apply` already shows exactly what the server saves, so a success needs no refetch of `key`. */
+  exact?: boolean | ((arg: A) => boolean)
   keys?: QueryKey[]
 }) {
   const qc = useQueryClient()
-  const { key, apply, fromResult, keys = [] } = opts
+  const { key, apply, fromResult, exact, keys = [] } = opts
   const mutationKey = ['optimistic', ...key]
   const last = () => qc.isMutating({ mutationKey }) <= 1
   return useMutation({
@@ -282,9 +295,11 @@ export function useOptimisticMutation<A, R, T>(opts: {
     onError: () => {
       void qc.invalidateQueries({ queryKey: key })
     },
-    onSettled: (_r, err) => {
-      if (!last()) return
-      const refresh = fromResult && !err ? keys : [key, ...keys]
+    onSettled: (_r, err, arg) => {
+      const shown = typeof exact === 'function' ? exact(arg) : exact
+      // An inexact one must be refetched even if others are still being saved.
+      if (!last() && (shown || !exact)) return
+      const refresh = (fromResult || shown) && !err ? keys : [key, ...keys]
       void invalidate(qc, refresh)
     },
   })

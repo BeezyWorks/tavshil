@@ -11,6 +11,8 @@ import { useEffect } from 'react'
 import { AppState, Platform } from 'react-native'
 
 import { api } from './client'
+import { staleRecipes } from './staleRecipes'
+import type { RecipeSummary } from './types'
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
@@ -39,7 +41,8 @@ export const persistOptions: PersistQueryClientProviderProps['persistOptions'] =
   persister: createAsyncStoragePersister({
     storage: AsyncStorage,
     key: 'tavshil-query-cache',
-    throttleTime: 1000,
+    // Writing out the whole cache takes a moment on a phone. Ticks are saved on their own (`useTicks.ts`).
+    throttleTime: 3000,
   }),
   maxAge: WEEK,
   buster: CACHE_VERSION,
@@ -55,36 +58,57 @@ async function inBatches<T>(items: T[], size: number, fn: (item: T) => Promise<u
   }
 }
 
+/** Resolves once the screen on show has its data, so warming up never competes with it. */
+async function screenSettled(qc: QueryClient, maxMs = 8000) {
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  // Long enough for the first screen to mount and ask.
+  await pause(1200)
+  for (let waited = 0; waited < maxMs && qc.isFetching(); waited += 250) await pause(250)
+}
+
+/** When each saved recipe had last changed, as of the copy on this device: `{ [recipeId]: changedAt }`. */
+const STAMPS = ['recipeStamps']
+
 /**
- * Fetches what the user will want with no signal (menu, shopping, prep, people, and every recipe for
- * cooking mode) once signed in, so offline does not depend on having opened each screen first.
+ * Fetches what the user will want with no signal (menu, shopping, prep, people, and every recipe for cooking mode)
+ * once signed in, so offline does not depend on having opened each screen first. It waits for the screen on show,
+ * goes a few at a time, and fetches only the recipes that changed since they were last saved here.
  */
 export async function warmOfflineCache(qc: QueryClient) {
-  const get = (queryKey: unknown[], queryFn: () => Promise<unknown>) =>
+  await screenSettled(qc)
+  const get = (queryKey: unknown[], queryFn: () => Promise<unknown>) => () =>
     qc.prefetchQuery({ queryKey, queryFn })
-  await Promise.allSettled([
-    get(['info'], () => api.getHouseholdInfo()),
-    get(['prefs'], () => api.getPrefs()),
-    get(['household'], () => api.getHousehold()),
-    get(['contacts'], () => api.getContacts()),
-    get(['collections'], () => api.getCollections()),
-    get(['upcoming'], () => api.getUpcoming()),
-    get(['shopping'], () => api.getShoppingList()),
-    get(['sections'], () => api.getSections()),
-    get(['prep'], () => api.getPrepSchedule()),
-    get(['pantry'], () => api.getPantry()),
-    get(['kitchen'], () => api.getKitchen()),
-    get(['plan', 'week', 'today'], () => api.getWeek(undefined)),
-    get(['recipes', '', {}], () => api.searchRecipes('', {})),
-  ])
-  const list = qc.getQueryData<{ id: string; defaultVersionId: string }[]>(['recipes', '', {}])
-  if (!list) return
-  await inBatches(list, 4, (r) =>
-    Promise.allSettled([
-      get(['recipe', r.id], () => api.getRecipe(r.id)),
-      get(['version', r.defaultVersionId], () => api.getVersion(r.defaultVersionId)),
-    ]),
+  await inBatches(
+    [
+      get(['shopping'], () => api.getShoppingList()),
+      get(['prep'], () => api.getPrepSchedule()),
+      get(['plan', 'week', 'today'], () => api.getWeek(undefined)),
+      get(['recipes', '', {}], () => api.searchRecipes('', {})),
+      get(['info'], () => api.getHouseholdInfo()),
+      get(['prefs'], () => api.getPrefs()),
+      get(['household'], () => api.getHousehold()),
+      get(['contacts'], () => api.getContacts()),
+      get(['sections'], () => api.getSections()),
+      get(['collections'], () => api.getCollections()),
+      get(['pantry'], () => api.getPantry()),
+      get(['kitchen'], () => api.getKitchen()),
+    ],
+    3,
+    (fetch) => fetch(),
   )
+  const list = qc.getQueryData<RecipeSummary[]>(['recipes', '', {}])
+  if (!list) return
+  const stamps = qc.getQueryData<Record<string, number>>(STAMPS) ?? {}
+  const old = staleRecipes(list, stamps, (id) => !!qc.getQueryData(['recipe', id]))
+  await inBatches(old, 3, async (r) => {
+    const recipe = await api.getRecipe(r.id)
+    qc.setQueryData(['recipe', r.id], recipe)
+    // Cooking mode opens one version at a time; it is the same data.
+    for (const version of recipe.versions)
+      qc.setQueryData(['version', version.id], { recipe, version })
+    if (r.changedAt)
+      qc.setQueryData<Record<string, number>>(STAMPS, (s) => ({ ...s, [r.id]: r.changedAt! }))
+  })
 }
 
 /** Warms the cache once per signed-in session. */

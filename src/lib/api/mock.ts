@@ -1227,14 +1227,15 @@ export const mockApi: TavshilApi = {
   },
 
   getShoppingList: (mealIds) => delay(shoppingLines(mealIds)),
-  setShoppingChecked: async (id, checked) => {
-    if (checked) shop.checked.add(id)
-    else shop.checked.delete(id)
-    return delay(shoppingLines())
+  setShoppingChecked: async (ticks) => {
+    for (const { key, checked } of ticks)
+      if (checked) shop.checked.add(key)
+      else shop.checked.delete(key)
+    await delay(null)
   },
   setShoppingOrder: async (ids) => {
     shop.order = ids
-    return delay(shoppingLines())
+    await delay(null)
   },
   removeShoppingLine: async (id) => {
     shop.custom = shop.custom.filter((l) => l.id !== id)
@@ -1256,7 +1257,7 @@ export const mockApi: TavshilApi = {
       sections.find((s) => s.isDefault)?.id
     if (!sectionId || sectionId === home) movedTo.delete(id)
     else movedTo.set(id, sectionId)
-    return delay(shoppingLines())
+    await delay(null)
   },
   forgetSectionItem: async (name) => {
     sectionOf.delete(name.trim().toLowerCase())

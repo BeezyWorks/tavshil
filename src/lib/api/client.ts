@@ -207,15 +207,15 @@ export interface TavshilApi {
    * (each line's `total` then gives the amount across every meal); manual lines are left out.
    */
   getShoppingList(mealIds?: Id[]): Promise<ShoppingLine[]>
-  setShoppingChecked(lineId: Id, checked: boolean): Promise<ShoppingLine[]>
+  setShoppingChecked(ticks: { key: Id; checked: boolean }[]): Promise<void>
   /** The full order of the lines as shown. */
-  setShoppingOrder(lineIds: Id[]): Promise<ShoppingLine[]>
+  setShoppingOrder(lineIds: Id[]): Promise<void>
   /** `sectionId`: where it is bought (remembered for the item). */
   addShoppingLine(name: string, sectionId?: Id): Promise<ShoppingLine[]>
   /** Remember the item's section from now on (null: forget it). Applies to the item, and undoes a move of the line. */
   setShoppingSection(lineId: Id, sectionId: Id | null): Promise<ShoppingLine[]>
   /** Put this line in another section for this trip only (null: back where it belongs). */
-  moveShoppingLine(lineId: Id, sectionId: Id | null): Promise<ShoppingLine[]>
+  moveShoppingLine(lineId: Id, sectionId: Id | null): Promise<void>
   /** Forget a remembered item ("carrots") so it has no section of its own. */
   forgetSectionItem(name: string): Promise<Section[]>
   /** The Siri bridge (iOS): move Reminders items onto the list. Idempotent per fingerprint. */

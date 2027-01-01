@@ -41,11 +41,6 @@ export const NAV = {
 /** The web gear menu and the More screen. */
 export const NAV_MENU = {
   title: 'Settings, kitchen, use soon and about',
-  people: {
-    href: '/people',
-    label: 'People',
-    subtitle: 'Your household, guests and what each can eat',
-  },
   useSoon: {
     href: '/use-soon',
     label: 'Use soon',
@@ -101,7 +96,9 @@ export const SHOP = {
   pantry: 'Probably in the pantry',
   later: 'Later',
   cart: 'In the cart',
-  add: 'Add something',
+  add: 'Add something to buy',
+  addButton: 'Add',
+  added: (name: string) => `${name} added. What else?`,
   all: 'All',
   shoppingFor: 'Shopping for',
   everything: 'Everything',
@@ -151,6 +148,7 @@ export const PLAN = {
   addDinner: 'Add dinner',
   addDinnerHint: 'Nothing planned for tonight yet',
   addMeal: '+ Meal',
+  earlier: 'Earlier this week',
   add: 'Add',
   prepNext: 'Prep next',
   all: 'All',
